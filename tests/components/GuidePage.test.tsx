@@ -1,5 +1,15 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { screen } from '@testing-library/react'
 import GuidePage from '@/app/guide/page'
+import {
+  DECOY_COIN_PENALTY,
+  HARDENED_RANGE_M,
+  LANDMARK_LOCKOUT_MS,
+  NEUTRAL_LEAVE_RADIUS_M,
+  TAG_COIN_PENALTY,
+} from '@/lib/gameConstants'
+import { RADAR_CONFIG } from '@/lib/geo/radar'
 import { renderWithProviders } from '../test-utils'
 
 // The Leaflet map is mocked out: it has no logic worth testing here, and Leaflet
@@ -10,8 +20,9 @@ jest.mock('@/components/guide/GuidePoolMap', () => ({
 }))
 
 describe('GuidePage', () => {
-  it('renders every section the jump-nav links to', () => {
+  it('renders the pool map and every section the jump-nav links to', async () => {
     const { container } = renderWithProviders(<GuidePage />)
+    expect(await screen.findByTestId('pool-map')).toBeInTheDocument()
 
     const anchors = Array.from(
       container.querySelectorAll<HTMLAnchorElement>('nav a[href^="#"]'),
@@ -43,6 +54,53 @@ describe('GuidePage', () => {
     const { container } = renderWithProviders(<GuidePage />)
     // A typo'd token name renders literally as "{radius}" with no error.
     expect(container.textContent).not.toMatch(/\{[a-z]+\}/)
+  })
+
+  it.each(['en', 'pt'] as const)('explains team fines and respawn in %s', (language) => {
+    const { container } = renderWithProviders(<GuidePage />, { language })
+    const pt = language === 'pt'
+    const tag = container.querySelector('#tag')
+    expect(tag).toHaveTextContent(
+      pt ? `até ${TAG_COIN_PENALTY} moedas por toque` : `up to ${TAG_COIN_PENALTY} coins per tap`,
+    )
+    expect(tag).toHaveTextContent(pt ? /saldo zero ou negativo/i : /zero or negative balance/i)
+    expect(tag).toHaveTextContent(
+      pt
+        ? `${NEUTRAL_LEAVE_RADIUS_M} m e confirma a saída`
+        : `${NEUTRAL_LEAVE_RADIUS_M} m away and confirm departure`,
+    )
+
+    const flag = container.querySelector('#flag')
+    expect(flag).toHaveTextContent(`${HARDENED_RANGE_M} m`)
+    expect(flag).toHaveTextContent(`${LANDMARK_LOCKOUT_MS / 60_000} min`)
+    expect(flag).toHaveTextContent(
+      pt
+        ? `${DECOY_COIN_PENALTY} moedas, mesmo que fique em dívida`
+        : `${DECOY_COIN_PENALTY} coins, even into debt`,
+    )
+    expect(flag).toHaveTextContent(pt ? /local neutro/ : /neutral landmark/)
+    expect(flag).toHaveTextContent(pt ? /nova fotografia/ : /new photo/)
+
+    const on = RADAR_CONFIG.onMs / 1000
+    const off = RADAR_CONFIG.offMs / 1000
+    expect(container.querySelector('#roles')).toHaveTextContent(
+      pt ? `${on} s visível, ${off} s oculto` : `${on} s on, ${off} s off`,
+    )
+    for (const image of screen.getAllByRole('img')) {
+      expect(image.getAttribute('aria-label')).not.toMatch(/\{\w+\}/)
+    }
+    expect(container.textContent).not.toMatch(/\{\w+\}|guide\.\w+\./)
+  })
+
+  it('keeps the printed reference in step with the shared penalties and distances', () => {
+    const guide = readFileSync(join(process.cwd(), 'PLAYER_GUIDE.md'), 'utf8').replaceAll('**', '')
+    expect(guide).toContain(`up to ${TAG_COIN_PENALTY} coins per tap`)
+    expect(guide).toMatch(/zero or negative balance/i)
+    expect(guide).toContain(`${NEUTRAL_LEAVE_RADIUS_M} m away and confirm departure`)
+    expect(guide).toContain(`${DECOY_COIN_PENALTY} coins, even into debt`)
+    expect(guide).toContain(`${HARDENED_RANGE_M} m if hardened`)
+    expect(guide).toContain(`${LANDMARK_LOCKOUT_MS / 60_000} min`)
+    expect(guide).toContain(`${RADAR_CONFIG.onMs / 1000} s on, ${RADAR_CONFIG.offMs / 1000} s off`)
   })
 
   it('renders no raw message keys', () => {

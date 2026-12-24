@@ -13,8 +13,8 @@
 //   near_edge — amber, "approaching the edge", with metres remaining
 //   outside   — red, "outside the play area", with metres to walk back
 //
-// Mirrors WalkingNudge's placement and styling so the two never fight for the
-// same spot: WalkingNudge sits at top-2, this sits just below it.
+// Live reserves an in-flow row so directions remain accessible even when
+// there isn't room for a second floating banner.
 
 import { useEffect, useRef, useState } from 'react'
 
@@ -74,11 +74,12 @@ export function BoundaryNudge({ state, returnTarget = null }: BoundaryNudgeProps
         {announcement}
       </span>
       {state && state.status !== 'inside' && (
-        <div className="pointer-events-none fixed inset-x-0 top-14 z-[1250] flex justify-center px-3">
+        <div className="flex shrink-0 justify-center">
           <div
             data-boundary-status={state.status}
             className={cn(
-              'pointer-events-auto max-w-sm rounded-full border px-4 py-2 text-center text-xs font-medium shadow-lg backdrop-blur',
+              'flex w-full items-center justify-center gap-2 border px-2 text-center text-xs font-medium',
+              !outside && 'py-1',
               outside
                 ? 'border-red-500/60 bg-red-950/90 text-red-100'
                 : 'border-amber-500/60 bg-amber-950/90 text-amber-100',
@@ -95,7 +96,7 @@ export function BoundaryNudge({ state, returnTarget = null }: BoundaryNudgeProps
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={t('bounds.directions_back')}
-                className="ml-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-red-300/40 bg-red-900/70 px-3 py-2 font-semibold text-white underline-offset-2 hover:underline"
+                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded border border-red-300 bg-red-900 px-2 font-semibold text-white underline-offset-2 hover:underline"
               >
                 {t('bounds.directions_back')} ↗
               </a>

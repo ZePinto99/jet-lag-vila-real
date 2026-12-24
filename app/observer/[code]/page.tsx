@@ -11,10 +11,12 @@
 // Live: subscribe to postgres_changes INSERT on `events` (filtered by game_id)
 //       and re-poll observer-state on each new event; plus a 15 s safety poll.
 
-import { use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { useSnapshotRecovery } from '@/lib/hooks/useSnapshotRecovery'
+import { useT } from '@/lib/i18n/context'
 import { gameClockNow } from '@/lib/gameClock'
 import { DEFAULT_DURATION_MIN } from '@/lib/gameConstants'
 import type {
@@ -69,12 +71,16 @@ export default function ObserverByCodePage({
 }) {
   const { code: rawCode } = use(params)
   const code = rawCode.trim().toUpperCase()
+  return <ObserverBoard key={code} code={code} />
+}
 
-  const [gameId, setGameId] = useState<string | null>(null)
+function ObserverBoard({ code }: { code: string }) {
+  const t = useT()
+  const resolvedId = useRef<string | null>(null)
   const [state, setState] = useState<ObserverStateResponse | null>(null)
-  const [status, setStatus] = useState<'loading' | 'not_found' | 'error' | 'ready'>(
-    'loading',
-  )
+  const [notFound, setNotFound] = useState(false)
+  const gameId = state?.game.id
+  const [retryTick, setRetryTick] = useState(0)
   const [now, setNow] = useState<number>(() => Date.now())
 
   // 1 s ticking clock for the countdown.
@@ -83,65 +89,22 @@ export default function ObserverByCodePage({
     return () => window.clearInterval(id)
   }, [])
 
-  // Resolve code -> game id.
-  useEffect(() => {
-    let cancelled = false
-    setStatus('loading')
-    setGameId(null)
-    ;(async () => {
-      try {
-        const res = await fetch(`/api/games/by-code/${encodeURIComponent(code)}`)
-        if (cancelled) return
-        if (res.status === 404) {
-          setStatus('not_found')
-          return
-        }
-        if (!res.ok) {
-          setStatus('error')
-          return
-        }
-        const data = (await res.json()) as GameByCodeResponse
-        if (cancelled) return
-        setGameId(data.game.id)
-      } catch {
-        if (!cancelled) setStatus('error')
-      }
-    })()
-    return () => {
-      cancelled = true
+  const load = useCallback(async (signal: AbortSignal) => {
+    const read = async (path: string) => {
+      const res = await fetch(path, { signal, cache: 'no-store' })
+      if (res.status === 404 && !signal.aborted) setNotFound(true)
+      if (!res.ok) throw new Error('observer_load_failed')
+      return res.json()
     }
+    if (!resolvedId.current) {
+      const lookup: GameByCodeResponse = await read(`/api/games/by-code/${encodeURIComponent(code)}`)
+      resolvedId.current = lookup.game.id
+    }
+    return read(`/api/games/${resolvedId.current}/observer-state`) as Promise<ObserverStateResponse>
   }, [code])
+  const { phase, connection, refresh, setSubscribed } = useSnapshotRecovery(load, setState)
 
-  // Fetch / re-poll observer-state. Stable callback so realtime can re-trigger.
-  const refetch = useCallback(async () => {
-    if (!gameId) return
-    try {
-      const res = await fetch(`/api/games/${gameId}/observer-state`)
-      if (res.status === 404) {
-        setStatus('not_found')
-        return
-      }
-      if (!res.ok) {
-        setStatus('error')
-        return
-      }
-      const data = (await res.json()) as ObserverStateResponse
-      setState(data)
-      setStatus('ready')
-    } catch {
-      setStatus('error')
-    }
-  }, [gameId])
-
-  // Initial fetch + 15 s safety poll once we have a game id.
-  useEffect(() => {
-    if (!gameId) return
-    void refetch()
-    const id = window.setInterval(() => {
-      void refetch()
-    }, 15_000)
-    return () => window.clearInterval(id)
-  }, [gameId, refetch])
+  useEffect(refresh, [refresh])
 
   // Realtime: re-poll on every new event for this game. Mirrors
   // useLiveGameRealtime's events binding.
@@ -149,6 +112,8 @@ export default function ObserverByCodePage({
     if (!gameId) return
     const supabase = createClient()
     const channel = supabase.channel(`observer:${gameId}`)
+    let active = true
+    let retry: number | undefined
     channel.on(
       'postgres_changes',
       {
@@ -157,17 +122,25 @@ export default function ObserverByCodePage({
         table: 'events',
         filter: `game_id=eq.${gameId}`,
       },
-      () => {
-        void refetch()
-      },
+      () => { if (active) refresh() },
     )
-    channel.subscribe()
+    channel.subscribe((status) => {
+      if (!active) return
+      setSubscribed(status === 'SUBSCRIBED')
+      if (status === 'SUBSCRIBED') refresh()
+      if (status === 'CLOSED') {
+        active = false
+        retry = window.setTimeout(() => setRetryTick((tick) => tick + 1), 1500)
+      }
+    })
     return () => {
+      active = false
+      window.clearTimeout(retry)
       supabase.removeChannel(channel)
     }
-  }, [gameId, refetch])
+  }, [gameId, refresh, setSubscribed, retryTick])
 
-  if (status === 'loading') {
+  if (!state && phase === 'loading') {
     return (
       <CenteredMessage>
         <p className="text-sm text-neutral-400">Loading spectator view…</p>
@@ -175,7 +148,7 @@ export default function ObserverByCodePage({
     )
   }
 
-  if (status === 'not_found') {
+  if (!state && notFound) {
     return (
       <CenteredMessage>
         <h1 className="text-xl font-semibold text-neutral-100">No such game</h1>
@@ -189,7 +162,7 @@ export default function ObserverByCodePage({
     )
   }
 
-  if (status === 'error' || !state) {
+  if (!state) {
     return (
       <CenteredMessage>
         <h1 className="text-xl font-semibold text-neutral-100">
@@ -201,7 +174,7 @@ export default function ObserverByCodePage({
         </p>
         <button
           type="button"
-          onClick={() => void refetch()}
+          onClick={refresh}
           className="rounded-md border border-neutral-700 px-3 py-1.5 text-sm text-neutral-200 hover:bg-neutral-800"
         >
           Retry
@@ -210,7 +183,17 @@ export default function ObserverByCodePage({
     )
   }
 
-  return <Dashboard state={state} now={now} />
+  return (
+    <>
+      {connection !== 'online' && (
+        <div role="status" className="bg-amber-950 px-4 py-2 text-center text-sm text-amber-100">
+          {t(`recovery.${connection}`)} · {t('recovery.stale_board')}{' '}
+          <button type="button" className="underline" onClick={refresh}>{t('recovery.retry')}</button>
+        </div>
+      )}
+      <Dashboard state={state} now={now} />
+    </>
+  )
 }
 
 // ---------------------------------------------------------------------------

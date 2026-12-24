@@ -39,14 +39,20 @@ const GpsPositionSchema = z.object({
   updated_at: z.number(),
 })
 
-const AttemptFlagRequestSchema = z.object({
+const ProofIdentity = z.object({
   device_id: z.string().min(1).max(128),
   player_id: z.string().uuid(),
   landmark_ref: z.string().min(1).max(128),
-  pos: GpsPositionSchema,
   photo_url: z.string().min(1).max(2048),
-  answer: z.string().max(2048).optional(),
 })
+const AttemptFlagRequestSchema = z.union([
+  ProofIdentity.extend({ receipt_only: z.literal(true) }),
+  ProofIdentity.extend({
+    receipt_only: z.literal(false).optional(),
+    pos: GpsPositionSchema,
+    answer: z.string().max(2048).optional(),
+  }),
+])
 
 const KIND_TO_RESULT: Partial<Record<LandmarkKind, FlagAttemptResult>> = {
   flag_real: 'real',
@@ -55,7 +61,7 @@ const KIND_TO_RESULT: Partial<Record<LandmarkKind, FlagAttemptResult>> = {
 }
 
 const RESULT_MESSAGES: Record<FlagAttemptResult, string> = {
-  real: 'You found the real flag. Return to your home base to win!',
+  real: 'Real flag photographed.',
   decoy: `Decoy! Your team was fined ${DECOY_COIN_PENALTY} coins.`,
   empty: 'Empty. No marker here.',
 }
@@ -83,9 +89,8 @@ export async function POST(
       { status: 400 },
     )
   }
-  const { device_id, player_id, landmark_ref, pos, photo_url, answer } =
-    parsed.data
-  if (!isPositionFresh(pos.updated_at, Date.now())) {
+  const { device_id, player_id, landmark_ref, photo_url } = parsed.data
+  if (!parsed.data.receipt_only && !isPositionFresh(parsed.data.pos.updated_at, Date.now())) {
     return NextResponse.json({ error: 'stale_position' }, { status: 409 })
   }
 
@@ -107,29 +112,9 @@ export async function POST(
   if (!gameRow) {
     return NextResponse.json({ error: 'not_found' }, { status: 404 })
   }
-  let game = gameRow as Game
+  const game = gameRow as Game
 
-  // 2. Status must be 'live'. No attempts during flag_found / paused / finished.
-  if (game.status !== 'live') {
-    return NextResponse.json({ error: 'game_not_in_live' }, { status: 409 })
-  }
-
-  // 2b. 30-minute protection window (P2-3): no attempts in the first 30 min.
-  if (game.started_at) {
-    const unlocksAtMs =
-      new Date(game.started_at).getTime() + PROTECTION_WINDOW_MS
-    if (Date.now() < unlocksAtMs) {
-      return NextResponse.json(
-        {
-          error: 'attempts_locked',
-          details: { unlocks_at: new Date(unlocksAtMs).toISOString() },
-        },
-        { status: 409 },
-      )
-    }
-  }
-
-  // 3. Identify caller via device_id, assert player_id match, scoped to this game.
+  // 2. Identify caller via device_id, assert player_id match, scoped to this game.
   const { data: teamsData, error: teamsError } = await supabase
     .from('teams')
     .select('*')
@@ -162,6 +147,46 @@ export async function POST(
   const caller = (playersData ?? [])[0] as Player | undefined
   if (!caller || caller.id !== player_id) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
+  }
+
+  // 3. An interrupted POST may already have committed. Return only this
+  // player's exact receipt, even after the lockout or recent-event window.
+  // Concurrent first submissions are still serialized by attempt_flag_atomic.
+  const readReceipt = () => supabase
+    .from('events')
+    .select('id, game_id, type, actor_player_id, payload, created_at')
+    .eq('game_id', game.id)
+    .eq('actor_player_id', caller.id)
+    .eq('type', 'flag_attempt')
+    .eq('payload->>landmark_ref', landmark_ref)
+    .eq('payload->>photo_url', photo_url)
+    .maybeSingle()
+  const { data: receipt, error: receiptError } = await readReceipt()
+  if (receiptError) {
+    return NextResponse.json({ error: 'events_lookup_failed' }, { status: 500 })
+  }
+  const recorded: unknown = receipt?.payload?.result
+  if (recorded === 'real' || recorded === 'empty' || recorded === 'decoy') {
+    return NextResponse.json({ result: recorded, message: RESULT_MESSAGES[recorded], game, receipt })
+  }
+  // Reading an existing receipt is independent of current GPS/phase. A miss
+  // must never fall through to a mutation, even if a caller also supplied GPS.
+  if (parsed.data.receipt_only) {
+    return NextResponse.json({ error: 'receipt_not_found' }, { status: 404 })
+  }
+  const { pos, answer } = parsed.data
+
+  if (game.status !== 'live') {
+    return NextResponse.json({ error: 'game_not_in_live' }, { status: 409 })
+  }
+  if (game.started_at) {
+    const unlocksAtMs = new Date(game.started_at).getTime() + PROTECTION_WINDOW_MS
+    if (Date.now() < unlocksAtMs) {
+      return NextResponse.json(
+        { error: 'attempts_locked', details: { unlocks_at: new Date(unlocksAtMs).toISOString() } },
+        { status: 409 },
+      )
+    }
   }
 
   // 4. Caller cannot be respawning.
@@ -330,10 +355,18 @@ export async function POST(
   }
   const finalGame = adjudication.game
 
+  // The atomic RPC returns the game, not the ledger timestamp. Return the
+  // exact committed row so a missed realtime event cannot erase the lockout.
+  const { data: committed, error: readError } = await readReceipt()
+  if (readError || !committed) {
+    // Keep the draft and proof URL for an idempotent receipt lookup.
+    return NextResponse.json({ error: 'unconfirmed' }, { status: 503 })
+  }
   const response: AttemptFlagResponse = {
     result,
     message: RESULT_MESSAGES[result],
     game: finalGame,
+    receipt: committed,
   }
   return NextResponse.json(response)
 }

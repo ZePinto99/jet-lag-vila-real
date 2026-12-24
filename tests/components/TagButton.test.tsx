@@ -53,7 +53,10 @@ describe('TagButton', () => {
       />,
     )
 
-    await userEvent.click(screen.getByRole('button', { name: /Tag 1 player/ }))
+    const tag = screen.getByRole('button', { name: /Tag 1 player/ })
+    expect(tag).toHaveClass('min-h-16', 'bg-red-900', 'text-white')
+    expect(tag).not.toHaveClass('animate-pulse')
+    await userEvent.click(tag)
 
     await waitFor(() => expect(onTagSuccess).toHaveBeenCalled())
     expect(global.fetch).toHaveBeenCalledWith(
@@ -69,6 +72,8 @@ describe('TagButton', () => {
       }),
     )
     expect(screen.getByText(/Tagged 1 player\./)).toBeVisible()
+    expect(screen.getByRole('status')).toHaveClass('overflow-y-auto')
+    expect(screen.getByRole('status')).not.toContainElement(tag)
     // 0058: the same line now states what the tag cost them.
     expect(screen.getByText(/Fined them 40 coins\./)).toBeVisible()
   })

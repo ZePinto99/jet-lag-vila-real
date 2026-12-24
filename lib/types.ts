@@ -403,6 +403,8 @@ export interface LiveStateResponse {
   my_placed_curses: PlacedCurse[] // MY team's armed placements (hidden from enemy)
   /** Durable unresolved reviews for both teams; never derived from the event window. */
   pending_challenge_reviews: Card[]
+  /** Latest team attempt per candidate missing from the recent event window. */
+  my_flag_attempts?: GameEvent[]
   recent_events: GameEvent[]       // last 50 events for timeline
 }
 
@@ -502,6 +504,8 @@ export interface AttemptFlagResponse {
   result: FlagAttemptResult
   message: string
   game: Game
+  /** Original ledger entry on submission and recovery; older servers may omit it. */
+  receipt?: GameEvent
 }
 
 // Per-landmark flag-attempt mini-challenge content (data/flag-attempt-challenges.json).

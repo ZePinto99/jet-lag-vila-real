@@ -51,13 +51,16 @@ import { TIME_BONUS_INTERVAL_MINUTES } from '@/lib/timeBonuses'
 import { WEATHER_PROPOSAL_WINDOW_MS } from '@/lib/weatherPause'
 import {
   ATTEMPT_RANGE_M,
+  ATTEMPT_START_RADIUS_M,
   CAMPING_RADIUS_M,
+  CHALLENGE_GEOFENCE_M,
   CHALLENGE_PTS,
   COIN_COST_PER_DIE,
   DEFAULT_DURATION_MIN,
   DECOY_COIN_PENALTY,
   FLAG_PTS,
   HARDEN_COST,
+  HARDENED_RANGE_M,
   INTEL_CAP,
   LANDMARK_LOCKOUT_MS,
   NEUTRAL_LEAVE_RADIUS_M,
@@ -70,6 +73,7 @@ import {
 } from '@/lib/gameConstants'
 import challengesSeed from '@/data/challenges.json'
 import intelSeed from '@/data/intel.json'
+import placedCursesSeed from '@/data/placed-curses.json'
 
 // Only the map needs the client-only Leaflet bundle.
 const GuidePoolMap = dynamic(() => import('@/components/guide/GuidePoolMap'), {
@@ -87,11 +91,24 @@ const CHALLENGE_REWARDS = (challengesSeed as Array<{ reward_coins: number }>).ma
   (c) => c.reward_coins,
 )
 const INTEL_COSTS = (intelSeed as Array<{ cost_coins: number }>).map((c) => c.cost_coins)
+const PLACED_COSTS = placedCursesSeed.map((c) => c.cost_coins)
 
 const FIRST_BLOOD_COINS = 30 // migration 0015_atomic_game_mutations.sql
 const CHALLENGE_REVIEW_AUTO_ACCEPT_S = 120 // resolve-challenge-reviews route
 
 const WEST_HOME = 'landmark.miradouro-vila-velha'
+
+const CAMPING_RULES = {
+  radius: CAMPING_RADIUS_M,
+  warn: CAMPING_WARNING_S,
+  lock: CAMPING_LOCK_S,
+  reset: CAMPING_COOLDOWN_S,
+}
+
+const FLAG_PENALTIES = {
+  c: DECOY_COIN_PENALTY,
+  n: LANDMARK_LOCKOUT_MS / 60_000,
+}
 
 export default function GuidePage() {
   const t = useT()
@@ -188,7 +205,7 @@ export default function GuidePage() {
         <GuideFigure>
           <ZoneDiagram
             labels={{
-              alt: t('guide.roles.diagram_alt'),
+              alt: t('guide.roles.diagram_alt', { radius: DEFENSE_ZONE_RADIUS_M }),
               zone: t('guide.roles.label_zone'),
               scale: t('guide.tag.label_radius', { n: DEFENSE_ZONE_RADIUS_M }),
               one: t('guide.roles.label_one'),
@@ -218,7 +235,10 @@ export default function GuidePage() {
         <GuideFigure>
           <TagDiagram
             labels={{
-              alt: t('guide.tag.diagram_alt'),
+              alt: t('guide.tag.diagram_alt', {
+                radius: TAG_RADIUS_M,
+                leave: NEUTRAL_LEAVE_RADIUS_M,
+              }),
               radius: t('guide.tag.label_radius', { n: TAG_RADIUS_M }),
               defender: t('guide.tag.label_defender'),
               raiders: t('guide.tag.label_raiders'),
@@ -229,6 +249,7 @@ export default function GuidePage() {
           />
         </GuideFigure>
         <GuideNote>{t('guide.tag.bunching', { c: TAG_COIN_PENALTY })}</GuideNote>
+        <p>{t('guide.tag.respawn', { leave: NEUTRAL_LEAVE_RADIUS_M })}</p>
         <p>
           {t('guide.tag.tolerance', { client: TAG_RADIUS_M, server: TAG_RANGE_M })}
         </p>
@@ -236,11 +257,11 @@ export default function GuidePage() {
 
       {/* ---------- 5. camping ---------- */}
       <GuideSection id="camping" heading={t('guide.camping.heading')}>
-        <p>{t('guide.camping.body', { radius: CAMPING_RADIUS_M })}</p>
+        <p>{t('guide.camping.body', CAMPING_RULES)}</p>
         <GuideFigure>
           <CampingDiagram
             labels={{
-              alt: t('guide.camping.diagram_alt'),
+              alt: t('guide.camping.diagram_alt', CAMPING_RULES),
               radius: t('guide.camping.label_radius', { n: CAMPING_RADIUS_M }),
               landmark: t('guide.camping.label_landmark'),
               warn: t('guide.camping.label_warn', { n: CAMPING_WARNING_S }),
@@ -254,14 +275,18 @@ export default function GuidePage() {
 
       {/* ---------- 6. attempting a flag ---------- */}
       <GuideSection id="flag" heading={t('guide.flag.heading')}>
-        <p>{t('guide.flag.body', { range: ATTEMPT_RANGE_M })}</p>
+        <p>{t('guide.flag.protection', { n: PROTECTION_WINDOW_MS / 60_000 })}</p>
+        <p>{t('guide.flag.body', { start: ATTEMPT_START_RADIUS_M })}</p>
+        <p>
+          {t('guide.flag.public_text', {
+            range: ATTEMPT_RANGE_M,
+            hardened: HARDENED_RANGE_M,
+          })}
+        </p>
         <GuideFigure>
           <FlagOutcomeDiagram
             labels={{
-              alt: t('guide.flag.diagram_alt', {
-                c: DECOY_COIN_PENALTY,
-                n: LANDMARK_LOCKOUT_MS / 60_000,
-              }),
+              alt: t('guide.flag.diagram_alt', FLAG_PENALTIES),
               start: t('guide.flag.label_start'),
               realTitle: t('guide.flag.label_real'),
               realBody: t('guide.flag.label_real_body'),
@@ -272,11 +297,7 @@ export default function GuidePage() {
             }}
           />
         </GuideFigure>
-        <p>
-          {t('guide.flag.lockout', { n: LANDMARK_LOCKOUT_MS / 60_000 })}
-        </p>
-        <p>{t('guide.flag.protection', { n: PROTECTION_WINDOW_MS / 60_000 })}</p>
-        <p>{t('guide.flag.public_text')}</p>
+        <p>{t('guide.flag.lockout', FLAG_PENALTIES)}</p>
         <GuideNote>{t('guide.flag.carrier')}</GuideNote>
       </GuideSection>
 
@@ -317,7 +338,12 @@ export default function GuidePage() {
           })}
         </p>
         <GuideNote>{t('guide.economy.debt')}</GuideNote>
-        <p>{t('guide.economy.review', { n: CHALLENGE_REVIEW_AUTO_ACCEPT_S })}</p>
+        <p>
+          {t('guide.economy.review', {
+            range: CHALLENGE_GEOFENCE_M,
+            n: CHALLENGE_REVIEW_AUTO_ACCEPT_S,
+          })}
+        </p>
 
         <h3 className="mt-2 text-sm font-semibold text-neutral-200">
           {t('guide.curses.heading')}
@@ -330,7 +356,12 @@ export default function GuidePage() {
           <EnforcementRow tag="C" text={t('guide.curses.legend_c')} />
           <EnforcementRow tag="L" text={t('guide.curses.legend_l')} />
         </div>
-        <p>{t('guide.curses.placed')}</p>
+        <p>
+          {t('guide.curses.placed', {
+            min: Math.min(...PLACED_COSTS),
+            max: Math.max(...PLACED_COSTS),
+          })}
+        </p>
         <p className="text-neutral-400">{t('guide.curses.team_size')}</p>
         <p className="text-xs text-neutral-500">{t('guide.in_app_hint')}</p>
       </GuideSection>
@@ -360,12 +391,7 @@ export default function GuidePage() {
 
       {/* ---------- 9. how to lose by accident ---------- */}
       <GuideSection id="mistakes" heading={t('guide.mistakes.heading')}>
-        <GuideWarning>
-          {t('guide.mistakes.decoy', {
-            c: DECOY_COIN_PENALTY,
-            n: LANDMARK_LOCKOUT_MS / 60_000,
-          })}
-        </GuideWarning>
+        <GuideWarning>{t('guide.mistakes.decoy', FLAG_PENALTIES)}</GuideWarning>
         <GuideWarning>{t('guide.mistakes.camping', { n: CAMPING_LOCK_S })}</GuideWarning>
         <ul className="flex flex-col gap-1.5">
           <Bullet>{t('guide.mistakes.bounds')}</Bullet>

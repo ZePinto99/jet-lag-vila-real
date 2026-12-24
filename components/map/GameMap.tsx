@@ -2,25 +2,22 @@
 
 // Leaflet game map for the live phase.
 //
-// Landmarks are coloured by TEAM, not by kind. So every landmark in West
-// team's pool is blue (own or enemy from your POV), every East-team
-// landmark is pink, neutrals are gray. The kind (real / decoy / empty) is
-// shown in the popup that opens when you click a landmark — only for your
-// own landmarks. Enemy landmarks show "Unknown" until you discover them by
-// attempting them in step 4 (the `discoveredEnemyKinds` map will be
-// populated then; for now it's always empty).
+// Round own candidates and numbered enemy pins keep the same shapes for
+// both teams. Colour identifies West/East, never a hidden flag assignment.
 //
 // MUST be dynamic-imported by the parent with `ssr: false` — Leaflet touches
 // `window` during module init.
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import styles from './GameMap.module.css'
 import {
   MapContainer,
   CircleMarker,
   Circle,
   Marker,
+  Pane,
   Polygon,
   Tooltip,
   Popup,
@@ -76,6 +73,7 @@ const TEAM_COLOR: Record<TeamSide, string> = {
 }
 const NEUTRAL_COLOR = '#737373' // neutral-500
 const ME_COLOR = '#22d3ee' // cyan-400 — high-contrast vs both team colours
+const TINT_OPACITY = 0.3
 
 const RADIUS = {
   neutral: 8,
@@ -184,7 +182,7 @@ function InitialViewport({ myPosition }: { myPosition: MapDisplayPosition | null
   return null
 }
 
-// m:ss for the lockout countdown shown inside a landmark circle.
+// m:ss for the lockout countdown above a numbered pin.
 function fmtCountdown(ms: number): string {
   const rem = Math.max(0, ms)
   const m = Math.floor(rem / 60_000)
@@ -192,8 +190,89 @@ function fmtCountdown(ms: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`
 }
 
-// Eliminated (attempted decoy/empty) enemy landmarks render in this grey.
-const ELIMINATED_COLOR = '#6b7280' // gray-500
+type PinObstacle = { lat: number; lng: number; radius: number }
+
+// Reserve the full footprint of each visible symbol, in Leaflet layer pixels.
+// Slide a face and its timer together; the geographic anchor never moves.
+function CandidatePins({ landmarks, obstacles, timers, children }: {
+  landmarks: EnemyLandmark[]
+  obstacles: PinObstacle[]
+  timers: Map<string, number>
+  children: (landmark: EnemyLandmark, number: number, offset: number) => ReactNode
+}) {
+  const map = useMap()
+  const [zoom, setZoom] = useState(() => map.getZoom())
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) })
+  // InitialViewport may have synchronously recentered before the listener
+  // above was installed (notably when returning from another live tab).
+  useEffect(() => { setZoom(map.getZoom()) }, [map])
+  const placed = obstacles.map(({ lat, lng, radius }) => {
+    const { x, y } = map.project([lat, lng], zoom).round()
+    return { x, y, halfWidth: radius, halfHeight: radius }
+  })
+  return landmarks.map((lm, i) => {
+    const { x, y } = map.project([lm.lat, lm.lng], zoom).round()
+    const boxes = [{ y: y - 29, halfWidth: 20, halfHeight: 20 }] // includes locked outline
+    // 80×26 tooltip, 18px offset plus Leaflet's 6px top margin.
+    if (timers.has(lm.ref)) boxes.push({ y: y - 66, halfWidth: 40, halfHeight: 13 })
+    const blocked = boxes.flatMap((box) => placed
+      .filter((p) => Math.abs(p.y - box.y) < p.halfHeight + box.halfHeight + 2)
+      .map((p) => {
+        const gap = p.halfWidth + box.halfWidth + 2
+        return { left: p.x - gap, right: p.x + gap }
+      }))
+    const slots = [x, ...blocked.flatMap(({ left, right }) => [left, right])]
+    const centre = slots
+      .sort((a, b) => Math.abs(a - x) - Math.abs(b - x))
+      .find((slot) => blocked.every(({ left, right }) => slot <= left || slot >= right))!
+    for (const box of boxes) placed.push({ ...box, x: centre })
+    return children(lm, i + 1, centre - x)
+  })
+}
+
+function EnemyPin({
+  landmark, number, offset, name, color, excluded, locked, status, children,
+}: {
+  landmark: EnemyLandmark
+  number: number
+  offset: number
+  name: string
+  color: string
+  excluded: boolean
+  locked: boolean
+  status: string
+  children: ReactNode
+}) {
+  // Don't rebuild the Leaflet icon for every tick of a lockout countdown.
+  const icon = useMemo(() => {
+    const face = document.createElement('span')
+    face.textContent = String(number)
+    face.dataset.excluded = String(excluded)
+    face.dataset.locked = String(locked)
+    face.style.setProperty('--team-color', color)
+    face.style.setProperty('--pointer-angle', `${Math.atan2(offset, 13)}rad`)
+    face.style.setProperty('--pointer-length', `${Math.hypot(offset, 13)}px`)
+    const description = document.createElement('span')
+    description.className = 'sr-only'
+    description.textContent = ` · ${name} · ${status}`
+    face.append(description)
+    return L.divIcon({
+      className: styles.pin,
+      html: face,
+      iconSize: [32, 32],
+      // Leave the actual coordinate visible for the player or a challenge star.
+      iconAnchor: [16 - offset, 45],
+      popupAnchor: [offset, -45],
+      tooltipAnchor: [offset, -29],
+    })
+  }, [number, offset, name, color, excluded, locked, status])
+
+  return (
+    <Marker position={[landmark.lat, landmark.lng]} icon={icon}>
+      {children}
+    </Marker>
+  )
+}
 
 function walkingDirectionsUrl(lat: number, lng: number, label?: string): string {
   const dest = label ? `${lat},${lng}(${encodeURIComponent(label)})` : `${lat},${lng}`
@@ -235,20 +314,20 @@ function LandmarkPopupBody({
   const { t } = useI18n()
   const statusClass =
     statusTone === 'own'
-      ? 'text-emerald-700'
+      ? 'text-emerald-900'
       : statusTone === 'enemy'
-        ? 'text-rose-700'
-        : 'text-neutral-700'
+        ? 'text-rose-900'
+        : 'text-neutral-800'
   return (
     <div className="min-w-[180px] text-sm">
       <div className="font-medium text-neutral-900">{name}</div>
-      <div className="mt-0.5 text-xs uppercase tracking-wider text-neutral-500">{teamLabel}</div>
+      <div className="mt-0.5 text-xs uppercase tracking-wider text-neutral-800">{teamLabel}</div>
       <div className={`mt-1.5 text-xs font-semibold ${statusClass}`}>{status}</div>
       <a
         href={walkingDirectionsUrl(lat, lng, name)}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-2 inline-flex items-center rounded bg-neutral-900 px-2.5 py-1 text-xs font-medium text-neutral-100 hover:bg-neutral-700"
+        className="mt-2 inline-flex items-center rounded border-2 border-black bg-white px-2.5 py-1 text-xs font-semibold underline"
       >
         {t('map.walking_directions')}
       </a>
@@ -265,6 +344,13 @@ function MapCommandController({
 }) {
   const map = useMap()
   const handledRequestRef = useRef<number | null>(null)
+  useEffect(() => {
+    // Tag and GPS recovery resize the map without a window resize event.
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => map.invalidateSize({ animate: false }))
+    observer.observe(map.getContainer())
+    return () => observer.disconnect()
+  }, [map])
   useEffect(() => {
     if (!command || handledRequestRef.current === command.requestId) return
     handledRequestRef.current = command.requestId
@@ -290,11 +376,11 @@ function MapLegend({
   return (
     <div
       aria-label={t('map.legend_title')}
-      className="pointer-events-none absolute left-3 top-3 z-[1000] grid grid-cols-2 gap-x-3 gap-y-1 rounded-full border border-neutral-700 bg-neutral-900/90 px-3 py-2 text-[10px] text-neutral-200 shadow-lg backdrop-blur"
+      className="grid shrink-0 grid-cols-2 gap-x-2 gap-y-1 bg-white px-2 py-1 text-xs font-semibold text-black sm:grid-cols-4"
     >
       <div className="flex items-center gap-2">
         <span
-          className="inline-block h-2.5 w-2.5 rounded-full border border-white"
+          className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border-2 border-black"
           style={{ background: TEAM_COLOR[myTeamSide] }}
         />
         <span>
@@ -303,8 +389,8 @@ function MapLegend({
       </div>
       <div className="flex items-center gap-2">
         <span
-          className="inline-block h-2.5 w-2.5 rounded-full border border-white"
-          style={{ background: TEAM_COLOR[enemyTeamSide] }}
+          className="inline-block h-3.5 w-3.5 shrink-0 rounded-sm border-2 border-black bg-white"
+          style={{ boxShadow: `inset 0 0 0 3px ${TEAM_COLOR[enemyTeamSide]}` }}
         />
         <span>
           {t('map.legend_enemy_team')} ({enemySide})
@@ -312,14 +398,14 @@ function MapLegend({
       </div>
       <div className="flex items-center gap-2">
         <span
-          className="inline-block h-2.5 w-2.5 rounded-full border border-white"
+          className="inline-block h-3 w-3 shrink-0 rounded-full border border-black"
           style={{ background: NEUTRAL_COLOR }}
         />
         <span>{t('map.legend_neutral')}</span>
       </div>
       <div className="flex items-center gap-2">
         <span
-          className="inline-block h-2.5 w-2.5 rounded-full border border-white"
+          className="inline-block h-3 w-3 shrink-0 rounded-full border border-black"
           style={{ background: ME_COLOR }}
         />
         <span>{t('map.legend_you')}</span>
@@ -357,6 +443,12 @@ function GameMap({
     [intelFilterEnabled, myIntelCards, myTeamHomeLng],
   )
   const filterActive = intelFilterEnabled && narrowedOutRefs != null && narrowedOutRefs.size > 0
+  // Sort the full public set by immutable ref, not response order, translated
+  // name or evidence. Discovery and filtering never remove or renumber pins.
+  const numberedCandidates = useMemo(
+    () => [...enemyLandmarks].sort((a, b) => (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0)),
+    [enemyLandmarks],
+  )
   const myHomeSeed = myTeam.home_landmark_id ? findSeed(myTeam.home_landmark_id) : null
   const enemyHomeSeed = enemyTeam.home_landmark_id ? findSeed(enemyTeam.home_landmark_id) : null
   const myHomeName = myHomeSeed
@@ -400,9 +492,31 @@ function GameMap({
 
   const myColor = TEAM_COLOR[myTeam.side]
   const enemyColor = TEAM_COLOR[enemyTeam.side]
+  const obstacles: PinObstacle[] = [
+    ...myTeamLandmarks.map((lm) => ({ ...lm, radius: RADIUS.candidate + 1 })),
+    ...neutralSeeds.map((lm) => ({ ...lm, radius: RADIUS.neutral + 1 })),
+    ...challenges.map((c) => ({ ...c, radius: 13 })),
+  ]
+  for (const home of [myHomeSeed, enemyHomeSeed]) {
+    if (home) obstacles.push({ ...home, radius: RADIUS.home + 2 })
+  }
+  if (myDisplayPosition) obstacles.push({ ...myDisplayPosition, radius: RADIUS.me + 2 })
+  for (const p of otherPlayers) {
+    if (p.team_id === myTeam.id || (radarOn && isInDefenseZone(p, myZonePoints))) {
+      obstacles.push({ ...p, radius: RADIUS.other + 1 })
+    }
+  }
+  const timers = new Map<string, number>()
+  for (const [ref, lock] of Object.entries(enemyLocks)) {
+    const kind = discoveredEnemyKinds[ref]
+    if ((kind === 'flag_decoy' || kind === 'flag_empty') && nowMs != null && lock.unlocksAtMs > nowMs) {
+      timers.set(ref, lock.unlocksAtMs - nowMs)
+    }
+  }
 
   return (
-    <div className="relative h-full w-full">
+    <div className={`${styles.daylight} relative flex h-full w-full flex-col`}>
+      <MapLegend myTeamSide={myTeam.side} enemyTeamSide={enemyTeam.side} />
       <MapContainer
         center={[PLAY_AREA_CENTRE.lat, PLAY_AREA_CENTRE.lng]}
         zoom={15.5}
@@ -413,42 +527,67 @@ function GameMap({
         bounceAtZoomLimits={false}
         zoomControl={false}
         scrollWheelZoom
-        className="h-full w-full"
-        style={{ background: '#0a0a0a' }}
+        className="min-h-0 w-full flex-1"
+        style={{ background: '#f8fafc' }}
       >
         <InitialViewport myPosition={myDisplayPosition} />
-        <LibertyBasemap />
+        <LibertyBasemap daylight />
 
-        {/* Out-of-play overlay — always on; grays everything > 1.5 km from
-            city centre. */}
-        <Polygon
-          positions={outOfBoundsOverlay.rings}
-          pathOptions={{
-            fillColor: '#000000',
-            fillOpacity: 0.72,
-            stroke: false,
-            interactive: false,
-          }}
-        />
-
-        {/* Intel overlays — only when the filter is on. Each ruled-out
-            region is rendered as a separate semi-transparent polygon; they
-            stack naturally where intel narrows further. */}
-        {intelOverlays.map((o, i) => (
+        {/* Composite the tints once. Even overlapping clues cannot darken
+            a white label halo below 70%; multiply never lightens the text. */}
+        <Pane
+          name="daylight-tints"
+          style={{ zIndex: 390, opacity: TINT_OPACITY, mixBlendMode: 'multiply', pointerEvents: 'none' }}
+        >
           <Polygon
-            key={`intel-overlay-${i}`}
-            positions={o.rings}
-            pathOptions={{
-              fillColor: o.fillColor ?? '#000000',
-              fillOpacity: o.fillOpacity ?? 0.35,
-              stroke: o.strokeColor != null,
-              color: o.strokeColor,
-              opacity: o.strokeColor ? 0.65 : 0,
-              weight: o.strokeColor ? 2 : 0,
-              interactive: false,
-            }}
+            positions={outOfBoundsOverlay.rings}
+            pathOptions={{ fillColor: '#000000', fillOpacity: 0.95, stroke: false, interactive: false }}
           />
-        ))}
+          {intelOverlays.map((o, i) => (
+            <Polygon
+              key={`intel-overlay-${i}`}
+              positions={o.rings}
+              pathOptions={{
+                fillColor: o.fillColor ?? '#000000',
+                fillOpacity: o.fillOpacity == null ? 0.65 : o.fillOpacity / TINT_OPACITY,
+                stroke: o.strokeColor != null,
+                color: o.strokeColor,
+                opacity: o.strokeColor ? 1 : 0,
+                weight: o.strokeColor ? 2 : 0,
+                interactive: false,
+              }}
+            />
+          ))}
+          {myTeamLandmarks.map((lm) => (
+            <Circle
+              key={`zone-${lm.id}`}
+              center={[lm.lat, lm.lng]}
+              radius={DEFENSE_ZONE_RADIUS_M}
+              pathOptions={{
+                color: myColor,
+                fillColor: myColor,
+                fillOpacity: 0.1 / TINT_OPACITY,
+                weight: 1,
+                opacity: 1,
+                dashArray: '4 4',
+                interactive: false,
+              }}
+            />
+          ))}
+          {usableMyGps && myDisplayPosition && !myDisplayPosition.isClamped && (
+            <Circle
+              center={[myDisplayPosition.lat, myDisplayPosition.lng]}
+              radius={myAccuracyM}
+              pathOptions={{
+                color: ME_COLOR,
+                fillColor: ME_COLOR,
+                fillOpacity: 0.15 / TINT_OPACITY,
+                weight: 1,
+                interactive: false,
+              }}
+            />
+          )}
+        </Pane>
 
         {/* The 300 m recovery belt ends here. Keep this after every shaded
             overlay so no intel tint can reveal the basemap past the barrier. */}
@@ -468,25 +607,6 @@ function GameMap({
         />
 
         <MapCommandController command={mapCommand} myPosition={myDisplayPosition} />
-        <MapLegend myTeamSide={myTeam.side} enemyTeamSide={enemyTeam.side} />
-
-        {/* Defense zones — 200 m circles around each of my candidate landmarks.
-            A tag is only valid when the defender is inside one of these. */}
-        {myTeamLandmarks.map((lm) => (
-          <Circle
-            key={`zone-${lm.id}`}
-            center={[lm.lat, lm.lng]}
-            radius={DEFENSE_ZONE_RADIUS_M}
-            pathOptions={{
-              color: myColor,
-              fillColor: myColor,
-              fillOpacity: 0.1,
-              weight: 1,
-              opacity: 0.45,
-              dashArray: '4 4',
-            }}
-          />
-        ))}
 
         {/* Neutral landmarks. */}
         {neutralSeeds.map((seed) => (
@@ -495,7 +615,7 @@ function GameMap({
             center={[seed.lat, seed.lng]}
             radius={RADIUS.neutral}
             pathOptions={{
-              color: '#ffffff',
+              color: '#000000',
               fillColor: NEUTRAL_COLOR,
               fillOpacity: 0.85,
               weight: 2,
@@ -584,9 +704,9 @@ function GameMap({
               center={[lm.lat, lm.lng]}
               radius={RADIUS.candidate}
               pathOptions={{
-                color: '#ffffff',
+                color: '#000000',
                 fillColor: myColor,
-                fillOpacity: 0.92,
+                fillOpacity: 1,
                 weight: 2,
               }}
             >
@@ -607,10 +727,7 @@ function GameMap({
           )
         })}
 
-        {/* Enemy team candidate landmarks — coloured by enemy team's side.
-            When the intel filter is on, refs that intel has ruled out get
-            rendered in muted grey. */}
-        {enemyLandmarks.map((lm) => {
+        <CandidatePins landmarks={numberedCandidates} obstacles={obstacles} timers={timers}>{(lm, number, offset) => {
           const seed = findSeed(lm.ref)
           const name = seed ? localizeCatalogField(seed.id, 'name', seed.name, locale) : lm.ref
           const discovered = discoveredEnemyKinds[lm.ref]
@@ -618,44 +735,38 @@ function GameMap({
           const eliminated = discovered === 'flag_decoy' || discovered === 'flag_empty'
           // Remaining 15-min lockout on this landmark (only meaningful for an
           // eliminated one we just attempted).
-          const lock = enemyLocks[lm.ref]
-          const lockRemaining =
-            eliminated && lock && nowMs != null && nowMs < lock.unlocksAtMs
-              ? lock.unlocksAtMs - nowMs
-              : 0
+          const lockRemaining = timers.get(lm.ref) ?? 0
           const isNarrowedOut = filterActive && narrowedOutRefs!.has(lm.ref)
           // During the 30-min protection window, undiscovered enemy candidates
           // render "locked" (amber dashed ring).
           const locked = attemptsLocked && !discovered && !isNarrowedOut
-          const fill = eliminated ? ELIMINATED_COLOR : isNarrowedOut ? '#404040' : enemyColor
-          const stroke = eliminated
-            ? '#9ca3af'
-            : isNarrowedOut
-              ? '#525252'
-              : locked
-                ? '#f59e0b'
-                : '#ffffff'
+          const status = eliminated
+            ? t('map.eliminated', { kind: kindHumanLabel(discovered, t) })
+            : discovered
+              ? t('map.confirmed', { kind: kindHumanLabel(discovered, t) })
+              : isNarrowedOut
+                ? t('map.ruled_out')
+                : locked
+                  ? t('map.attempts_locked')
+                  : t('map.unknown_attempt')
           return (
-            <CircleMarker
+            <EnemyPin
               key={`enemy-${lm.id}`}
-              center={[lm.lat, lm.lng]}
-              radius={RADIUS.candidate}
-              pathOptions={{
-                color: stroke,
-                fillColor: fill,
-                fillOpacity: eliminated ? 0.6 : isNarrowedOut ? 0.4 : 0.85,
-                weight: isNarrowedOut ? 1 : 2,
-                dashArray: locked ? '3 3' : undefined,
-              }}
+              landmark={lm}
+              number={number}
+              offset={offset}
+              name={name}
+              color={enemyColor}
+              excluded={eliminated || isNarrowedOut}
+              locked={locked}
+              status={status}
             >
-              {/* During the lockout, show a live countdown inside the circle;
-                  otherwise the usual hover name label. */}
               {lockRemaining > 0 ? (
-                <Tooltip permanent direction="center" className="map-countdown">
+                <Tooltip key={`timer-${offset}`} permanent direction="top" offset={[0, -18]} className="map-countdown">
                   ⏳ {fmtCountdown(lockRemaining)}
                 </Tooltip>
               ) : (
-                <Tooltip direction="right" offset={[8, 0]} className="map-label">
+                <Tooltip key="name" direction="right" offset={[16, 0]} className="map-label">
                   {name}
                 </Tooltip>
               )}
@@ -666,27 +777,19 @@ function GameMap({
                   lng={lm.lng}
                   teamLabel={`${t('common.team')} ${t(enemyTeam.side === 'west' ? 'common.west' : 'common.east')} — ${t('map.enemy_candidate')}`}
                   status={
-                    eliminated
-                      ? lockRemaining > 0
-                        ? t('map.eliminated_locked', {
-                            kind: kindHumanLabel(discovered, t),
-                            time: fmtCountdown(lockRemaining),
-                          })
-                        : t('map.eliminated', { kind: kindHumanLabel(discovered, t) })
-                      : discovered
-                        ? t('map.confirmed', { kind: kindHumanLabel(discovered, t) })
-                        : isNarrowedOut
-                          ? t('map.ruled_out')
-                          : locked
-                            ? t('map.attempts_locked')
-                            : t('map.unknown_attempt')
+                    eliminated && lockRemaining > 0
+                      ? t('map.eliminated_locked', {
+                          kind: kindHumanLabel(discovered, t),
+                          time: fmtCountdown(lockRemaining),
+                        })
+                      : status
                   }
                   statusTone="enemy"
                 />
               </Popup>
-            </CircleMarker>
+            </EnemyPin>
           )
-        })}
+        }}</CandidatePins>
 
         {/* Challenge locations — gold star markers (playtest item C10). */}
         {challenges.map((c) => {
@@ -701,7 +804,7 @@ function GameMap({
                 <div className="min-w-[180px] text-sm">
                   <div className="font-medium text-neutral-900">⭐ {name}</div>
                   <div className="mt-1 text-xs text-neutral-700">{task}</div>
-                  <div className="mt-1 text-xs font-semibold text-amber-700">
+                  <div className="mt-1 text-xs font-semibold text-amber-900">
                     {t('challenge.reward', { n: c.reward })}
                   </div>
                 </div>
@@ -751,42 +854,28 @@ function GameMap({
 
         {/* Me. */}
         {usableMyGps && myDisplayPosition && (
-          <>
-            {!myDisplayPosition.isClamped && (
-              <Circle
-                center={[myDisplayPosition.lat, myDisplayPosition.lng]}
-                radius={myAccuracyM}
-                pathOptions={{
-                  color: ME_COLOR,
-                  fillColor: ME_COLOR,
-                  fillOpacity: 0.15,
-                  weight: 1,
-                }}
-              />
-            )}
-            <CircleMarker
-              center={[myDisplayPosition.lat, myDisplayPosition.lng]}
-              radius={RADIUS.me}
-              pathOptions={{
-                color: myPlayAreaState?.status === 'outside' ? '#fecaca' : '#ffffff',
-                fillColor: myPlayAreaState?.status === 'outside' ? '#ef4444' : ME_COLOR,
-                fillOpacity: 1,
-                weight: 3,
-                dashArray: myDisplayPosition.isClamped ? '3 3' : undefined,
-              }}
+          <CircleMarker
+            center={[myDisplayPosition.lat, myDisplayPosition.lng]}
+            radius={RADIUS.me}
+            pathOptions={{
+              color: myPlayAreaState?.status === 'outside' ? '#fecaca' : '#ffffff',
+              fillColor: myPlayAreaState?.status === 'outside' ? '#ef4444' : ME_COLOR,
+              fillOpacity: 1,
+              weight: 3,
+              dashArray: myDisplayPosition.isClamped ? '3 3' : undefined,
+            }}
+          >
+            <Tooltip
+              permanent={myPlayAreaState?.status === 'outside'}
+              direction="top"
+              offset={[0, -8]}
+              className="map-label map-label--strong"
             >
-              <Tooltip
-                permanent={myPlayAreaState?.status === 'outside'}
-                direction="top"
-                offset={[0, -8]}
-                className="map-label map-label--strong"
-              >
-                {myPlayAreaState?.status === 'outside'
-                  ? t('map.you_outside', { m: Math.round(myPlayAreaState.overshootM) })
-                  : t('map.legend_you')}
-              </Tooltip>
-            </CircleMarker>
-          </>
+              {myPlayAreaState?.status === 'outside'
+                ? t('map.you_outside', { m: Math.round(myPlayAreaState.overshootM) })
+                : t('map.legend_you')}
+            </Tooltip>
+          </CircleMarker>
         )}
       </MapContainer>
     </div>

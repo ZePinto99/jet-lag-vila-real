@@ -7,12 +7,15 @@
 // doesn't know whether a trap exists — the server decides and stays silent if
 // not.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useReducer, useRef } from 'react'
 import { apiPost } from '@/lib/api'
 import { getDeviceId } from '@/lib/device'
 import { haversineMeters } from '@/lib/geo/haversine'
+import { isPositionFresh } from '@/lib/geo/positionFreshness'
 import { DEFENSE_ZONE_RADIUS_M } from '@/lib/geo/zones'
 import type { EnemyLandmark, GpsPosition } from '@/lib/types'
+
+type ZoneEntry = { pending: number; lastFix: number; settled: boolean }
 
 export function usePlacedCurseTrigger(
   gameId: string | null,
@@ -21,33 +24,56 @@ export function usePlacedCurseTrigger(
   enemyLandmarks: EnemyLandmark[],
   active: boolean,
 ): void {
-  const insideRef = useRef<Set<string>>(new Set())
+  const insideRef = useRef(new Map<string, ZoneEntry>())
+  const owner = useRef({ gameId, myPlayerId })
+  const [retry, recheck] = useReducer((value: number) => value + 1, 0)
 
   useEffect(() => {
-    if (!active || !gameId || !myPlayerId || !myGps) {
-      insideRef.current = new Set()
-      return
+    if (owner.current.gameId !== gameId || owner.current.myPlayerId !== myPlayerId) {
+      insideRef.current.clear()
+      owner.current = { gameId, myPlayerId }
     }
-    const stillInside = new Set<string>()
-    let enteredNew = false
+    // Losing GPS (or temporarily pausing) isn't evidence of leaving. Keep
+    // zone membership until another fix confirms an exit.
+    if (!active || !gameId || !myPlayerId || !myGps || !enemyLandmarks.length) return
+    if (!isPositionFresh(myGps.updated_at, Date.now())) return
+    const stillInside = new Map<string, ZoneEntry>()
     for (const lm of enemyLandmarks) {
       const d = haversineMeters(
         { lat: myGps.lat, lng: myGps.lng },
         { lat: lm.lat, lng: lm.lng },
       )
       if (d <= DEFENSE_ZONE_RADIUS_M) {
-        stillInside.add(lm.ref)
-        if (!insideRef.current.has(lm.ref)) enteredNew = true
+        stillInside.set(lm.ref, insideRef.current.get(lm.ref) ?? {
+          pending: 0, lastFix: -Infinity, settled: false,
+        })
       }
     }
     insideRef.current = stillInside
 
-    if (enteredNew) {
-      apiPost(`/api/games/${gameId}/trigger-placed-curse`, {
-        device_id: getDeviceId(),
-        player_id: myPlayerId,
-        pos: myGps,
-      }).catch(() => {})
+    // One POST covers every overlapping zone. A zone is retryable only if
+    // *all* requests covering this entry were rejected before adjudication.
+    const covered = [...stillInside.values()].filter((zone) => !zone.settled)
+    if (!covered.some((zone) => zone.pending === 0 && myGps.updated_at > zone.lastFix)) return
+    for (const zone of covered) {
+      zone.pending++
+      zone.lastFix = myGps.updated_at
     }
-  }, [gameId, myPlayerId, myGps, enemyLandmarks, active])
+    function finish(stale: boolean) {
+      for (const zone of covered) {
+        zone.pending--
+        // Ambiguous failures may have consumed a trap. Never replay them.
+        if (!stale) zone.settled = true
+      }
+      if (stale) recheck()
+    }
+    apiPost(`/api/games/${gameId}/trigger-placed-curse`, {
+      device_id: getDeviceId(),
+      player_id: myPlayerId,
+      pos: myGps,
+    }).then(
+      () => finish(false),
+      (error: unknown) => finish(error instanceof Error && error.message === 'stale_position'),
+    )
+  }, [gameId, myPlayerId, myGps, enemyLandmarks, active, retry])
 }

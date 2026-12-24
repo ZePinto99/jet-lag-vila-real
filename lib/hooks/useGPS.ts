@@ -49,7 +49,9 @@ export function useGPS(enabled: boolean): {
   position: GpsPosition | null
   error: string | null
   wakeActive: boolean
+  retry: () => void
 } {
+  const [attempt, setAttempt] = useState(0)
   const [position, setPosition] = useState<GpsPosition | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [wakeActive, setWakeActive] = useState(false)
@@ -60,6 +62,9 @@ export function useGPS(enabled: boolean): {
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null)
 
   useEffect(() => {
+    lastPublishedRef.current = null
+    setPosition(null)
+    setError(null)
     if (!enabled) return
     if (typeof navigator === 'undefined' || typeof window === 'undefined') {
       return
@@ -77,7 +82,8 @@ export function useGPS(enabled: boolean): {
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
         accuracy: pos.coords.accuracy,
-        updated_at: Date.now(),
+        // A cached fix is already several seconds old when delivered.
+        updated_at: pos.timestamp,
       }
       const prev = lastPublishedRef.current
       if (prev) {
@@ -94,6 +100,8 @@ export function useGPS(enabled: boolean): {
 
     const handleError = (err: GeolocationPositionError) => {
       if (cancelled) return
+      lastPublishedRef.current = null
+      setPosition(null)
       setError(mapGeolocationError(err))
     }
 
@@ -162,7 +170,7 @@ export function useGPS(enabled: boolean): {
       }
       setWakeActive(false)
     }
-  }, [enabled])
+  }, [enabled, attempt])
 
-  return { position, error, wakeActive }
+  return { position, error, wakeActive, retry: () => setAttempt((n) => n + 1) }
 }

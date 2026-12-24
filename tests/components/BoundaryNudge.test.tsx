@@ -80,6 +80,8 @@ describe('BoundaryNudge (RULEBOOK §12.1 out-of-bounds warnings)', () => {
     )
 
     const link = await screen.findByRole('link', { name: 'Directions back' })
+    expect(link).toHaveClass('min-h-12')
+    expect(link.closest('.fixed')).toBeNull()
     const url = new URL(link.getAttribute('href') ?? '', window.location.href)
     expect(url.searchParams.get('destination')).toBe(`${returnTarget.lat},${returnTarget.lng}`)
     expect(url.searchParams.get('travelmode')).toBe('walking')

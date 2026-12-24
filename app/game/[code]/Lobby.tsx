@@ -232,11 +232,11 @@ export function Lobby({ initial, code }: LobbyProps) {
         </header>
         <Link
           href={`/game/join?code=${encodeURIComponent(game.code)}`}
-          className="inline-flex items-center justify-center rounded-lg bg-neutral-100 px-5 py-3 text-sm font-medium text-neutral-900 transition hover:bg-black hover:text-neutral-100"
+          className="inline-flex items-center justify-center rounded-lg bg-neutral-100 px-5 py-3 text-sm font-medium text-neutral-900 transition hover:bg-black hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
         >
           {t('lobby.join_this_game')}
         </Link>
-        <Link href="/" className="text-sm text-neutral-400 hover:text-neutral-200">
+        <Link href="/" className="rounded text-sm text-neutral-400 hover:text-neutral-200 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
           {t('common.back_to_home')}
         </Link>
       </main>
@@ -255,8 +255,15 @@ export function Lobby({ initial, code }: LobbyProps) {
     return <Live />
   }
 
+  const switchReason = me?.ready
+    ? t('lobby.switch_when_ready')
+    : otherTeamFull ? t('lobby.other_team_full') : null
+  const startReason = !validTeamSizes
+    ? t('lobby.need_team_sizes')
+    : !allReady ? t('lobby.need_all_ready') : null
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-8 px-6 py-10 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-focus [&_button:focus-visible]:ring-offset-2 [&_button:focus-visible]:ring-offset-surface">
       <header className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-3">
           <h1 className="text-2xl font-semibold">{t('lobby.title')}</h1>
@@ -304,7 +311,7 @@ export function Lobby({ initial, code }: LobbyProps) {
                   ? t('lobby.on_side_east')
                   : t('lobby.on_side_west')}
               </p>
-              <p>{me.ready ? t('common.ready') : t('common.not_ready')}</p>
+              <p role="status">{me.ready ? t('common.ready') : t('common.not_ready')}</p>
             </div>
           </div>
 
@@ -324,6 +331,7 @@ export function Lobby({ initial, code }: LobbyProps) {
             <Button
               variant="secondary"
               onClick={switchTeam}
+              aria-describedby={switchReason ? 'lobby-switch-reason' : undefined}
               disabled={
                 me.ready || otherTeamFull || pendingAction !== null || game.status !== 'lobby'
               }
@@ -332,8 +340,8 @@ export function Lobby({ initial, code }: LobbyProps) {
               {pendingAction === 'switch' ? t('lobby.switching') : t('lobby.switch_team')}
             </Button>
           </div>
-          {otherTeamFull && !me.ready && (
-            <p className="text-xs text-neutral-500">{t('lobby.other_team_full')}</p>
+          {switchReason && (
+            <p id="lobby-switch-reason" className="text-xs text-neutral-400">{switchReason}</p>
           )}
           <button
             onClick={() => requestRemovePlayer(me.id)}
@@ -348,19 +356,14 @@ export function Lobby({ initial, code }: LobbyProps) {
       <section className="flex flex-col gap-2">
         <Button
           onClick={startGame}
+          aria-describedby={startReason ? 'lobby-start-reason' : undefined}
           disabled={!canStart || pendingAction !== null}
           className="w-full py-4 text-base"
         >
           {pendingAction === 'start' ? t('lobby.starting') : t('lobby.start_game')}
         </Button>
-        {!canStart && (
-          <p className="text-xs text-neutral-500">
-            {!validTeamSizes
-              ? t('lobby.need_team_sizes')
-              : !allReady
-                ? t('lobby.need_all_ready')
-                : null}
-          </p>
+        {startReason && (
+          <p id="lobby-start-reason" className="text-xs text-neutral-400">{startReason}</p>
         )}
       </section>
 
@@ -451,10 +454,8 @@ function TeamColumn({
                     </span>
                   )}
                 </span>
-                <span
-                  aria-label={p.ready ? t('common.ready') : t('common.not_ready')}
-                  className={p.ready ? 'text-emerald-400' : 'text-neutral-600'}
-                >
+                <span className="sr-only">{p.ready ? t('common.ready') : t('common.not_ready')}</span>
+                <span aria-hidden="true" className={p.ready ? 'text-emerald-400' : 'text-neutral-400'}>
                   {p.ready ? '✓' : '·'}
                 </span>
                 {canKick && (

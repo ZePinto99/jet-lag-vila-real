@@ -47,6 +47,30 @@ function lobbySnapshot(): GameByCodeResponse {
 }
 
 describe('Lobby', () => {
+  it('describes start and switch blockers and exposes roster readiness as text', () => {
+    const initial = lobbySnapshot()
+    initial.players[0].ready = true
+    initial.players[1].ready = false
+    renderWithProviders(<Lobby initial={initial} code="ABCD" />)
+
+    expect(screen.getByRole('button', { name: 'Start game' })).toHaveAccessibleDescription(
+      'All players must mark ready.',
+    )
+    expect(screen.getByRole('button', { name: 'Switch to other team' })).toHaveAccessibleDescription(
+      'Mark yourself not ready before switching teams.',
+    )
+    expect(screen.getByText('Opponent').closest('li')).toHaveTextContent('Not ready')
+  })
+
+  it('explains unequal teams in Portuguese', () => {
+    const initial = lobbySnapshot()
+    initial.players.pop()
+    renderWithProviders(<Lobby initial={initial} code="ABCD" />, { language: 'pt' })
+    expect(screen.getByRole('button', { name: 'Começar jogo' })).toHaveAccessibleDescription(
+      'As equipas têm de ser iguais, com 1–4 jogadores de cada lado.',
+    )
+  })
+
   it('applies the ready response locally without waiting for Realtime', async () => {
     const initial = lobbySnapshot()
     const readyPlayer = { ...initial.players[0], ready: true }
@@ -68,6 +92,7 @@ describe('Lobby', () => {
       expect(useGameStore.getState().me?.ready).toBe(true)
       expect(screen.getByRole('button', { name: 'Not ready' })).toBeVisible()
       expect(screen.getByRole('button', { name: 'Start game' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Start game' })).not.toHaveAttribute('aria-describedby')
     })
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/games/game-1/ready',

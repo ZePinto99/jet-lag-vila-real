@@ -12,7 +12,7 @@ import { useMemo } from 'react'
 import { haversineMeters } from '@/lib/geo/haversine'
 import { isPositionFresh } from '@/lib/geo/positionFreshness'
 import { isInDefenseZone, isRaiderForDefendingTeam } from '@/lib/geo/zones'
-import type { EnemyLandmark, GpsPosition, Landmark, PresencePayload } from '@/lib/types'
+import type { EnemyLandmark, GpsPosition, Landmark, Player, PresencePayload } from '@/lib/types'
 
 // Display-side tag radius. The server re-validates at 10 m to account for GPS
 // drift, but the button only lights up at the rulebook's 5 m.
@@ -47,6 +47,7 @@ export interface UseTagButtonParams {
   myTeamLandmarks: Landmark[]
   enemyTeamLandmarks: EnemyLandmark[]
   presence: Record<string, PresencePayload>
+  players?: Pick<Player, 'id' | 'respawning'>[]
   respawning: boolean
   campingLocked: boolean
   nowMs: number
@@ -60,6 +61,7 @@ export function useTagButton(params: UseTagButtonParams): UseTagButtonResult {
     myTeamLandmarks,
     enemyTeamLandmarks,
     presence,
+    players,
     respawning,
     campingLocked,
     nowMs,
@@ -108,6 +110,7 @@ export function useTagButton(params: UseTagButtonParams): UseTagButtonResult {
       if (!isPositionFresh(entry.updated_at, nowMs)) continue
       if (entry.player_id === myPlayerId) continue
       if (myTeamId && entry.team_id === myTeamId) continue
+      if (players?.some((player) => player.id === entry.player_id && player.respawning)) continue
       // Proximity alone is not enough: an opponent inside their own defense
       // zone is a defender, not a raider, and cannot legally be tagged.
       if (!isRaiderForDefendingTeam(entry, enemyTeamLandmarks, myTeamLandmarks)) continue
@@ -165,6 +168,7 @@ export function useTagButton(params: UseTagButtonParams): UseTagButtonResult {
     myTeamLandmarks,
     enemyTeamLandmarks,
     presence,
+    players,
     respawning,
     campingLocked,
     nowMs,

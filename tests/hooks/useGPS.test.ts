@@ -3,6 +3,22 @@ import { useGPS } from '@/lib/hooks/useGPS'
 import { mockGPS } from '../test-utils'
 
 describe('useGPS', () => {
+  it('drops a failed fix, accepts immediate stationary recovery and restarts the watch on retry', () => {
+    const gps = mockGPS()
+    const { result } = renderHook(() => useGPS(true))
+    const coords = { latitude: 41.295, longitude: -7.746, accuracy: 4 }
+    act(() => gps.emitPosition(coords))
+    act(() => gps.emitError(2))
+    expect(result.current.position).toBeNull()
+    act(() => gps.emitPosition(coords))
+    expect(result.current.error).toBeNull()
+    expect(result.current.position?.accuracy).toBe(4)
+    act(() => result.current.retry())
+    expect(gps.clearWatch).toHaveBeenCalledWith(1)
+    expect(gps.watchPosition).toHaveBeenCalledTimes(2)
+    expect(result.current.position).toBeNull()
+  })
+
   it('watches high-accuracy position when enabled and clears on unmount', () => {
     const gps = mockGPS()
     const { result, unmount } = renderHook(() => useGPS(true))

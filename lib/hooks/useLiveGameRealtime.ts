@@ -1,7 +1,9 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSnapshotRecovery } from './useSnapshotRecovery'
 import { apiGet } from '@/lib/api'
+import { POSITION_MAX_FUTURE_SKEW_MS } from '@/lib/geo/positionFreshness'
 import { getDeviceId } from '@/lib/device'
 import { createClient } from '@/lib/supabase/client'
 import { useGameStore } from '@/store/gameStore'
@@ -43,6 +45,57 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
   const upsertCard = useGameStore((s) => s.upsertCard)
   const removeCard = useGameStore((s) => s.removeCard)
   const setLiveSnapshot = useGameStore((s) => s.setLiveSnapshot)
+  const startedFor = useRef<string | null>(null)
+  const recovering = useRef(true)
+  const joinedAt = useRef<number | null>(null)
+  const history = useRef(new Set<string>())
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (!gameId) throw new Error('missing_game')
+    startedFor.current = gameId
+    const before = useGameStore.getState()
+    const snapshot = await apiGet<LiveStateResponse>(
+      `/api/games/${gameId}/live-state?device_id=${encodeURIComponent(getDeviceId())}`,
+      { signal },
+    )
+    return { before, snapshot }
+  }, [gameId])
+  const apply = useCallback(({ before, snapshot }: Awaited<ReturnType<typeof load>>) => {
+    // These immutable slices are replaced by setLiveSnapshot. A change during
+    // the request means the response could roll back a more recent update.
+    // Events merge by ID; GPS, presence and drafts aren't snapshot data.
+    const current = useGameStore.getState()
+    if (
+      current.game !== before.game || current.teams !== before.teams ||
+      current.players !== before.players || current.activeCurses !== before.activeCurses ||
+      current.myCards !== before.myCards || current.myPlacedCurses !== before.myPlacedCurses ||
+      current.myCurseProofs !== before.myCurseProofs
+    ) return false
+    // Only pre-join history is quiet. The recovery request can also see
+    // events committed after subscription but before their INSERT arrives.
+    if (recovering.current) {
+      // Phone and Postgres clocks can differ. Give a real channel INSERT
+      // the same skew allowance as a GPS fix. Snapshots never emit alerts.
+      const cutoff = joinedAt.current === null ? null : joinedAt.current - POSITION_MAX_FUTURE_SKEW_MS
+      history.current = new Set([...snapshot.recent_events, ...(snapshot.my_flag_attempts ?? [])]
+        .filter((event) => cutoff === null || Date.parse(event.created_at) < cutoff)
+        .map((event) => event.id))
+      recovering.current = false
+    }
+    setLiveSnapshot(snapshot)
+    return true
+  }, [setLiveSnapshot])
+  const { phase, connection, refresh: reconcile, setSubscribed } = useSnapshotRecovery(load, apply)
+  // History is for rendering and adjudication. Only new channel inserts are
+  // candidates for toasts, audio and haptics, never a recovered snapshot.
+  const [notifications, setNotifications] = useState<GameEvent[]>([])
+  const [retryTick, setRetryTick] = useState(0)
+  const delivered = useRef(new Set<string>())
+
+  useEffect(() => {
+    delivered.current.clear()
+    history.current.clear()
+    setNotifications([])
+  }, [gameId, myTeamId])
 
   useEffect(() => {
     if (!gameId) return
@@ -50,39 +103,17 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
     const supabase = createClient()
     const channel = supabase.channel(`live:${gameId}`)
     let cancelled = false
-    let reconcileInFlight = false
     let hasSubscribed = false
-
-    // Postgres Changes is not a durable queue: events created while a mobile
-    // browser is suspended or offline are not replayed after the socket comes
-    // back. Reconcile the authoritative snapshot whenever the channel rejoins
-    // (and when the tab returns to the foreground), so notifications and live
-    // state recover without requiring a force refresh.
-    const reconcile = async () => {
-      if (cancelled || reconcileInFlight) return
-      reconcileInFlight = true
-      try {
-        const deviceId = getDeviceId()
-        const snapshot = await apiGet<LiveStateResponse>(
-          `/api/games/${gameId}/live-state?device_id=${encodeURIComponent(deviceId)}`,
-        )
-        if (!cancelled) setLiveSnapshot(snapshot)
-      } catch {
-        // Best-effort recovery. Supabase will continue attempting to rejoin,
-        // and the next online/visibility event gives us another chance.
-      } finally {
-        reconcileInFlight = false
-      }
-    }
-
-    const reconcileWhenVisible = () => {
-      if (document.visibilityState === 'visible') void reconcile()
-    }
+    let retryTimer: number | undefined
+    joinedAt.current = null
+    recovering.current = true
+    setSubscribed(false)
 
     channel.on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'games', filter: `id=eq.${gameId}` },
       (payload) => {
+        if (cancelled) return
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           setGame(payload.new as Game)
         }
@@ -93,6 +124,7 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
       'postgres_changes',
       { event: '*', schema: 'public', table: 'teams', filter: `game_id=eq.${gameId}` },
       (payload) => {
+        if (cancelled) return
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           upsertTeam(payload.new as Team)
         }
@@ -106,7 +138,7 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
       'postgres_changes',
       { event: '*', schema: 'public', table: 'players' },
       (payload) => {
-        if (payload.eventType === 'DELETE') return
+        if (cancelled || payload.eventType === 'DELETE') return
         const player = payload.new as Player
         const teamIds = new Set(useGameStore.getState().teams.map((t) => t.id))
         if (!teamIds.has(player.team_id)) return
@@ -119,7 +151,12 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
       { event: 'INSERT', schema: 'public', table: 'events', filter: `game_id=eq.${gameId}` },
       (payload) => {
         const event = payload.new as GameEvent
+        if (cancelled || delivered.current.has(event.id)) return
+        delivered.current.add(event.id)
         appendEvent(event)
+        if (!history.current.has(event.id)) {
+          setNotifications((previous) => [...previous.slice(-49), event])
+        }
         const eventPayload = event.payload as Record<string, unknown>
 
         // DELETE payloads from Postgres Changes may contain only the primary
@@ -146,7 +183,8 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
         // from the durable event as well as the games-row subscription so a
         // missed/coalesced UPDATE cannot leave a client performing actions
         // under the wrong phase.
-        const phaseChanged = event.type === 'game_paused' || event.type === 'game_resumed'
+        const phaseChanged = event.type === 'game_paused' || event.type === 'game_resumed' ||
+          event.type === 'flag_carrier_stripped' || event.type === 'flag_found'
         if (hardenChanged || ownPlacementChanged || phaseChanged) void reconcile()
       },
     )
@@ -155,6 +193,7 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
       'postgres_changes',
       { event: '*', schema: 'public', table: 'active_curses', filter: `game_id=eq.${gameId}` },
       (payload) => {
+        if (cancelled) return
         if (payload.eventType === 'DELETE') {
           const old = payload.old as { id?: string }
           if (old.id) removeActiveCurse(old.id)
@@ -173,6 +212,7 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
         'postgres_changes',
         { event: '*', schema: 'public', table: 'cards', filter: `team_id=eq.${myTeamId}` },
         (payload) => {
+          if (cancelled) return
           if (payload.eventType === 'DELETE') {
             const old = payload.old as { id?: string }
             if (old.id) removeCard(old.id)
@@ -192,35 +232,33 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
     }
 
     channel.subscribe((status) => {
-      if (status !== 'SUBSCRIBED') return
-      if (hasSubscribed) void reconcile()
+      if (cancelled) return
+      joinedAt.current = status === 'SUBSCRIBED' ? Date.now() : null
+      setSubscribed(status === 'SUBSCRIBED')
+      if (status !== 'SUBSCRIBED') {
+        recovering.current = true
+        // Phoenix retries transient errors, but removes closed channels.
+        if (status === 'CLOSED') {
+          cancelled = true
+          retryTimer = window.setTimeout(() => setRetryTick((tick) => tick + 1), 2000)
+        }
+        return
+      }
+      // Live starts its initial load independently. A late first join needs
+      // the same trailing read as a rejoin, even if HTTP already succeeded.
+      if (hasSubscribed || startedFor.current === gameId) void reconcile()
       hasSubscribed = true
     })
 
-    // A weather proposal only updates the games row; unlike an applied
-    // pause/resume it does not create a durable event. Mobile browsers can
-    // occasionally miss that single Postgres Changes message while the page
-    // remains visible. Reconcile a lightweight authoritative snapshot on a
-    // slow cadence so the opposing team's confirmation prompt still appears.
-    const reconcileInterval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void reconcile()
-    }, 15_000)
-
-    window.addEventListener('online', reconcile)
-    window.addEventListener('pageshow', reconcile)
-    document.addEventListener('visibilitychange', reconcileWhenVisible)
-
     return () => {
       cancelled = true
-      window.clearInterval(reconcileInterval)
-      window.removeEventListener('online', reconcile)
-      window.removeEventListener('pageshow', reconcile)
-      document.removeEventListener('visibilitychange', reconcileWhenVisible)
+      window.clearTimeout(retryTimer)
       supabase.removeChannel(channel)
     }
   }, [
     gameId,
     myTeamId,
+    retryTick,
     setGame,
     upsertTeam,
     upsertPlayer,
@@ -229,6 +267,8 @@ export function useLiveGameRealtime(gameId: string | null, myTeamId: string | nu
     removeActiveCurse,
     upsertCard,
     removeCard,
-    setLiveSnapshot,
+    reconcile,
+    setSubscribed,
   ])
+  return { phase, connection, refresh: reconcile, notifications }
 }

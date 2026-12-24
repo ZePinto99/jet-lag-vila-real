@@ -51,7 +51,7 @@ export function ChatPanel({
   }
 
   return (
-    <section className="mx-auto flex h-full max-w-2xl flex-col px-4 py-3">
+    <section className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col overflow-y-auto px-4 py-3">
       <div className="flex items-center gap-2">
         <ScopeTab
           label={t('chat.channel_global')}
@@ -75,7 +75,7 @@ export function ChatPanel({
         aria-live="polite"
         aria-relevant="additions"
         aria-label={t('chat.title')}
-        className="mt-3 flex-1 space-y-2 overflow-y-auto rounded-lg border border-neutral-800 bg-neutral-950/60 p-3"
+        className="mt-3 min-h-20 flex-1 space-y-2 overflow-y-auto rounded-lg border border-neutral-800 bg-neutral-950/60 p-3"
       >
         {visible.length === 0 ? (
           <p className="py-8 text-center text-xs text-neutral-500">{t('chat.empty')}</p>
@@ -115,7 +115,7 @@ export function ChatPanel({
           placeholder={t('chat.placeholder')}
           maxLength={500}
           disabled={!connected || actionsLocked}
-          className="flex-1 rounded-full border border-neutral-700 bg-neutral-900 px-4 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-emerald-500 focus:outline-none"
+          className="min-h-12 min-w-0 flex-1 rounded-full border border-neutral-700 bg-neutral-900 px-4 py-2 text-sm text-neutral-100 placeholder:text-neutral-200 focus:border-emerald-500 focus:outline-none"
         />
         <button
           type="submit"

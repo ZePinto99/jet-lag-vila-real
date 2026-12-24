@@ -6,6 +6,7 @@ import { setWorkerUrl, type StyleSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useMap } from 'react-leaflet'
 import { getPlayAreaNavigationBounds } from '@/lib/geo/playArea'
+import { daylightStyle } from './daylightStyle'
 
 // Local copy of OpenFreeMap's Liberty style. Hosting the style document here
 // lets us make small compatibility/decluttering tweaks while its vector tiles,
@@ -16,7 +17,7 @@ const ATTRIBUTION =
   '&copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' +
   'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 
-export function LibertyBasemap() {
+export function LibertyBasemap({ daylight = false }: { daylight?: boolean }) {
   const map = useMap()
 
   useEffect(() => {
@@ -50,7 +51,7 @@ export function LibertyBasemap() {
       if (controller.signal.aborted) return
 
       layer = maplibreGL({
-        style,
+        style: daylight ? daylightStyle(style) : style,
         interactive: false,
         renderWorldCopies: false,
         attributionControl: { customAttribution: ATTRIBUTION },
@@ -60,7 +61,7 @@ export function LibertyBasemap() {
 
     void addLayer().catch(() => {
       // An aborted fetch means the map unmounted. Other style failures leave
-      // the existing dark map background in place instead of retrying an
+      // the map background in place instead of retrying an
       // unrestricted source.
     })
 
@@ -68,7 +69,7 @@ export function LibertyBasemap() {
       controller.abort()
       if (layer && map.hasLayer(layer)) map.removeLayer(layer)
     }
-  }, [map])
+  }, [map, daylight])
 
   return null
 }

@@ -286,12 +286,13 @@ export async function GET(
   const myPlacedCurses = (placedData ?? []) as PlacedCurse[]
 
   // 9. Load last 50 events. Fetch DESC, then reverse for ascending client order.
+  const feedLimit = 50
   const { data: recentEventsData, error: recentEventsError } = await supabase
     .from('events')
     .select('*')
     .eq('game_id', game.id)
     .order('created_at', { ascending: false })
-    .limit(50)
+    .limit(feedLimit)
 
   if (recentEventsError) {
     return NextResponse.json(
@@ -303,6 +304,24 @@ export async function GET(
     .slice()
     .reverse()
 
+  // Discovery and lockout survive a reconnect even when the relevant attempt
+  // has scrolled off the feed. Only restore this team's own confirmed results.
+  const discoveries = new Map<string, GameEvent>()
+  if (recentEvents.length === feedLimit) {
+    const { data, error } = await supabase
+      .from('events')
+      .select('*')
+      .eq('game_id', game.id)
+      .eq('type', 'flag_attempt')
+      .eq('payload->>team_id', myTeam.id)
+      .order('created_at', { ascending: false })
+    if (error) return NextResponse.json({ error: 'events_lookup_failed' }, { status: 500 })
+    for (const event of (data ?? []) as GameEvent[]) {
+      const ref = event.payload.landmark_ref
+      if (typeof ref === 'string' && !discoveries.has(ref)) discoveries.set(ref, event)
+    }
+  }
+  const recentIds = new Set(recentEvents.map((event) => event.id))
   const response: LiveStateResponse = {
     game,
     my_team: myTeam,
@@ -315,6 +334,7 @@ export async function GET(
     my_cards: myCards,
     my_placed_curses: myPlacedCurses,
     pending_challenge_reviews: pendingChallengeReviews,
+    my_flag_attempts: [...discoveries.values()].filter((event) => !recentIds.has(event.id)),
     recent_events: recentEvents,
   }
   return NextResponse.json(response)

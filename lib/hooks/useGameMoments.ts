@@ -37,6 +37,8 @@ interface UseGameMomentsParams {
   players: Player[]
   /** True once the live-state snapshot has been applied (see useGameToasts). */
   ready: boolean
+  /** Channel-only queues already exclude recovered history. */
+  liveOnly?: boolean
   t: (key: string, tokens?: Record<string, string | number>) => string
 }
 
@@ -50,6 +52,7 @@ export function useGameMoments({
   myPlayerId,
   players,
   ready,
+  liveOnly = false,
   t,
 }: UseGameMomentsParams): {
   moment: GameMoment | null
@@ -75,7 +78,7 @@ export function useGameMoments({
   // Seed once the snapshot has loaded (ready) so we never replay history; only
   // events arriving after seeding produce a moment.
   const processedRef = useRef<Set<string>>(new Set())
-  const seededRef = useRef(false)
+  const seededRef = useRef(liveOnly)
   useEffect(() => {
     if (!ready) return
     if (!seededRef.current) {

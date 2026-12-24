@@ -29,6 +29,36 @@ export interface LobbySnapshot {
 
 const MAX_EVENTS_KEPT = 200
 
+// A strip can arrive before the player UPDATE or in a snapshot whose player
+// rows were read earlier. It ends that run even if the next HTTP poll fails.
+function reconcileCarrier(player: Player, events: GameEvent[]): Player {
+  if (!player.flag_carrier) return player
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]
+    if (e.type === 'flag_found') break
+    if (e.type === 'flag_carrier_stripped' && e.payload.player_id === player.id) {
+      return { ...player, flag_carrier: false }
+    }
+  }
+  return player
+}
+
+// A recovered receipt can predate the entire timeline. Preserve the latest
+// discovery per candidate within the cap, without moving it to "just now".
+function timeline(events: GameEvent[]) {
+  events.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+  if (events.length <= MAX_EVENTS_KEPT) return events
+  const discoveries = new Map<string, GameEvent>()
+  for (const event of events) {
+    if (event.type === 'flag_attempt' && typeof event.payload.landmark_ref === 'string') {
+      discoveries.set(event.payload.landmark_ref, event)
+    }
+  }
+  const keep = new Set(discoveries.values())
+  for (let i = events.length - 1; i >= 0 && keep.size < MAX_EVENTS_KEPT; i--) keep.add(events[i])
+  return events.filter((event) => keep.has(event)).slice(-MAX_EVENTS_KEPT)
+}
+
 export interface GameStoreState {
   // identity / lobby snapshot
   game: Game | null
@@ -48,6 +78,16 @@ export interface GameStoreState {
   events: GameEvent[]          // append-only; capped at MAX_EVENTS_KEPT client-side
 
   // local-only realtime state
+  // Same-document Back/Forward can unmount Live without beforeunload. Keep
+  // one draft in memory only; never persist photos or GPS to browser storage.
+  flagDraft: {
+    gameId: string
+    playerId: string
+    target: EnemyLandmark
+    photo: File | null
+    answer: string
+    uploaded: string | null
+  } | null
   myGps: GpsPosition | null
   presence: Record<string, PresencePayload>
 }
@@ -64,6 +104,7 @@ export interface GameStoreActions {
 
   // live phase (step 3)
   setLiveSnapshot: (snapshot: LiveStateResponse) => void
+  setFlagDraft: (draft: GameStoreState['flagDraft']) => void
   setMyGps: (pos: GpsPosition | null) => void
   setPresence: (presence: Record<string, PresencePayload>) => void
   appendEvent: (event: GameEvent) => void
@@ -94,6 +135,7 @@ const initialState: GameStoreState = {
   pendingChallengeReviews: [],
   events: [],
 
+  flagDraft: null,
   myGps: null,
   presence: {},
 }
@@ -104,16 +146,20 @@ export const useGameStore = create<GameStore>((set) => ({
   // --- lobby actions ---
 
   setSnapshot: (snapshot) =>
-    set(() => ({
+    set((state) => ({
+      flagDraft: state.flagDraft?.gameId === snapshot.game.id &&
+        state.flagDraft.playerId === snapshot.me?.id ? state.flagDraft : null,
       game: snapshot.game,
+      events: state.game?.id === snapshot.game.id ? state.events : [],
       teams: snapshot.teams,
       players: snapshot.players,
       me: snapshot.me ?? null,
       isHydrated: true,
     })),
 
-  upsertPlayer: (player) =>
+  upsertPlayer: (incoming) =>
     set((state) => {
+      const player = reconcileCarrier(incoming, state.events)
       const idx = state.players.findIndex((p) => p.id === player.id)
       const players =
         idx === -1
@@ -149,27 +195,20 @@ export const useGameStore = create<GameStore>((set) => ({
 
   setLiveSnapshot: (snapshot) =>
     set((state) => {
-      // Find/update `me` from the freshly fetched players list when possible.
-      const nextMe = state.me
-        ? snapshot.players.find((p) => p.id === state.me!.id) ?? state.me
-        : state.me
       // Merge, don't replace: realtime can deliver events (appendEvent) before
       // this async snapshot resolves. Replacing would silently drop them (a
       // notification/log-entry that never shows). Dedupe by id, order by time.
       const byId = new Map<string, GameEvent>()
       for (const e of state.events) byId.set(e.id, e)
+      for (const e of snapshot.my_flag_attempts ?? []) byId.set(e.id, e)
       for (const e of snapshot.recent_events) byId.set(e.id, e)
-      const cappedEvents = Array.from(byId.values())
-        .sort(
-          (a, b) =>
-            new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-        )
-        .slice(-MAX_EVENTS_KEPT)
+      const cappedEvents = timeline(Array.from(byId.values()))
+      const players = snapshot.players.map((player) => reconcileCarrier(player, cappedEvents))
       return {
         game: snapshot.game,
         teams: snapshot.teams,
-        players: snapshot.players,
-        me: nextMe,
+        players,
+        me: players.find((p) => p.id === state.me?.id) ?? state.me,
         isHydrated: true,
         myTeamLandmarks: snapshot.my_team_landmarks,
         enemyLandmarks: snapshot.enemy_landmarks,
@@ -182,6 +221,7 @@ export const useGameStore = create<GameStore>((set) => ({
       }
     }),
 
+  setFlagDraft: (flagDraft) => set({ flagDraft }),
   setMyGps: (pos) => set(() => ({ myGps: pos })),
 
   setPresence: (presence) => set(() => ({ presence })),
@@ -191,12 +231,13 @@ export const useGameStore = create<GameStore>((set) => ({
       // Dedupe by id to avoid double inserts when the realtime subscription
       // and a fresh snapshot fetch race.
       if (state.events.some((e) => e.id === event.id)) return {}
-      const next = [...state.events, event]
-      const capped =
-        next.length > MAX_EVENTS_KEPT
-          ? next.slice(next.length - MAX_EVENTS_KEPT)
-          : next
-      return { events: capped }
+      const events = timeline([...state.events, event])
+      if (event.type !== 'flag_carrier_stripped') return { events }
+      return {
+        events,
+        players: state.players.map((player) => reconcileCarrier(player, events)),
+        me: state.me && reconcileCarrier(state.me, events),
+      }
     }),
 
   upsertActiveCurse: (curse) =>

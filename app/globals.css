@@ -5,9 +5,9 @@
 /* Leaflet permanent map labels: tight pill with dark background so they read
    over both light and dark map tiles. */
 .leaflet-tooltip.map-label {
-  background: rgba(15, 15, 17, 0.85);
-  color: #fafafa;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: theme('colors.surface');
+  color: theme('colors.foreground');
+  border: 1px solid theme('colors.neutral.400');
   border-radius: 4px;
   padding: 2px 6px;
   font-size: 11px;
@@ -18,14 +18,14 @@
 
 .leaflet-tooltip.map-label--strong {
   font-weight: 600;
-  background: rgba(0, 0, 0, 0.92);
+  border-color: theme('colors.foreground');
 }
 
 /* Lockout countdown shown centred inside an eliminated enemy landmark circle. */
 .leaflet-tooltip.map-countdown {
-  background: rgba(17, 24, 39, 0.9);
-  color: #fde68a;
-  border: 1px solid rgba(253, 230, 138, 0.5);
+  background: theme('colors.surface');
+  color: theme('colors.amber.100');
+  border: 1px solid theme('colors.amber.300');
   border-radius: 999px;
   padding: 1px 6px;
   font-size: 10px;
@@ -38,8 +38,11 @@
   display: none; /* no caret — it sits centred on the circle */
 }
 
-.leaflet-tooltip.map-label::before {
-  border-right-color: rgba(15, 15, 17, 0.85);
+.leaflet-tooltip-right.map-label::before {
+  border-right-color: theme('colors.surface');
+}
+.leaflet-tooltip-top.map-label::before {
+  border-top-color: theme('colors.surface');
 }
 
 /* Setup markers use compact numbers instead of eight overlapping permanent
@@ -49,13 +52,15 @@
   background: transparent;
   border: 0;
   box-shadow: none;
-  color: #fff;
+  color: theme('colors.foreground');
   font-size: 11px;
   font-weight: 800;
   line-height: 1;
   padding: 0;
   pointer-events: none;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  text-shadow:
+    -1px 0 theme('colors.surface'), 1px 0 theme('colors.surface'),
+    0 -1px theme('colors.surface'), 0 1px theme('colors.surface');
 }
 
 .leaflet-tooltip.setup-map-index::before {
@@ -85,12 +90,17 @@
   60% { transform: scale(1.25); }
   100% { transform: scale(1); }
 }
-.moment-life { animation: moment-life 2800ms ease-in-out forwards; }
+.moment-life { container-type: size; animation: moment-life 2800ms ease-in-out forwards; }
 .moment-card { animation: moment-card-in 480ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .moment-ring { animation: moment-ring 1500ms ease-out 2 forwards; }
 .moment-icon { display: inline-block; animation: moment-icon-pop 600ms 120ms cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+@container (max-height: 200px) {
+  .moment-life .moment-card { max-width: 100%; padding: 4px 8px; gap: 0; }
+  .moment-life .moment-card > span { font-size: 0.875rem; line-height: 1.125rem; }
+  .moment-life .moment-icon, .moment-life .moment-ring { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .moment-life, .moment-card, .moment-icon { animation-duration: 1ms !important; }
+  .moment-life, .moment-card, .moment-icon { animation: none; }
   .moment-ring { display: none; }
 }
 

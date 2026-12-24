@@ -30,6 +30,7 @@ describe('ChatPanel', () => {
     )
 
     expect(screen.getByText('Meet at the library')).toBeVisible()
+    expect(screen.getByRole('log').closest('section')).toHaveClass('min-h-0', 'overflow-y-auto')
     expect(screen.getByRole('alert')).toHaveTextContent('Actions locked — Full Stop in effect')
     expect(screen.getByRole('textbox', { name: 'Message…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()

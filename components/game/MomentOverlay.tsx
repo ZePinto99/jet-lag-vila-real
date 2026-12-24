@@ -66,7 +66,7 @@ export function MomentOverlay({
         type="button"
         onClick={() => onDismiss(moment.id)}
         className={cn(
-          'moment-card pointer-events-auto relative flex max-w-xs flex-col items-center gap-1 rounded-2xl border px-6 py-5 text-center shadow-2xl backdrop-blur',
+          'moment-card pointer-events-auto relative flex max-h-full max-w-xs flex-col items-center gap-1 overflow-y-auto overscroll-contain rounded-2xl border px-6 py-5 text-center shadow-2xl backdrop-blur',
           c.card,
         )}
       >
@@ -74,7 +74,7 @@ export function MomentOverlay({
         <span className={cn('text-lg font-extrabold tracking-wide', c.title)}>
           {moment.title}
         </span>
-        <span className="text-sm opacity-90">{moment.subtitle}</span>
+        <span className="text-sm">{moment.subtitle}</span>
       </button>
     </div>
   )

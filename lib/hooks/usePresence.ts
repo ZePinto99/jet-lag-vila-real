@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import type { RealtimeChannel } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import { isPositionFresh } from '@/lib/geo/positionFreshness'
 import type { GpsPosition, PresencePayload } from '@/lib/types'
@@ -18,32 +17,32 @@ export function usePresence(
   myPosition: GpsPosition | null,
 ): {
   presence: Record<string, PresencePayload>
+  connected: boolean
 } {
   const [presence, setPresence] = useState<Record<string, PresencePayload>>({})
+  const [connected, setConnected] = useState(false)
   // Bumped when a subscribe attempt errors/times out, forcing the subscribe
   // effect to re-run and rebuild the channel. Without this a single failed
   // handshake (common on flaky mobile networks) left that device with a
   // permanently empty presence map — the real cause of "only some players see
   // enemies" (playtest item C11).
   const [retryTick, setRetryTick] = useState(0)
-  const channelRef = useRef<RealtimeChannel | null>(null)
-  const subscribedRef = useRef(false)
-  const closingRef = useRef(false)
-  const retryScheduledRef = useRef(false)
-  // Latest payload we want tracked. The track effect reads from here, and
-  // the subscribe callback below also reads it so the first publish lands
-  // as soon as the subscription completes.
-  const pendingPayloadRef = useRef<PresencePayload | null>(null)
+  const publish = useRef<(fix: GpsPosition | null) => void>(() => {})
+  const needsAck = useRef(false)
+  const currentFix = useRef<GpsPosition | null>(null)
+  useEffect(() => {
+    currentFix.current = myPosition
+    publish.current(myPosition)
+  }, [myPosition])
 
   // 1) Subscribe to the channel when ids are known. Cleanup on change/unmount.
   useEffect(() => {
-    if (!gameId || !myPlayerId) {
-      setPresence({})
-      return
-    }
-
-    closingRef.current = false
-    retryScheduledRef.current = false
+    if (!gameId || !myPlayerId || !myTeamId) return
+    let disposed = false
+    let joined = false
+    let latest: GpsPosition | null = null
+    let sent = 0
+    let acknowledged = 0
     let retryTimer: ReturnType<typeof setTimeout> | null = null
 
     const supabase = createClient()
@@ -53,7 +52,44 @@ export function usePresence(
       },
     })
 
+    const lost = () => {
+      if (disposed || retryTimer !== null) return
+      joined = false
+      setConnected(false)
+      setPresence({})
+      retryTimer = setTimeout(() => setRetryTick((n) => n + 1), 2000)
+    }
+    // A later GPS reading isn't evidence of delivery. Only a newer successful
+    // publish (or removal) supersedes a timeout on this channel.
+    const monitor = (operation: Promise<string>) => {
+      const sequence = ++sent
+      const failed = () => {
+        if (disposed || !joined || sequence <= acknowledged) return
+        needsAck.current = true
+        lost()
+      }
+      void operation.then((status) => {
+        if (disposed || !joined || sequence <= acknowledged) return
+        if (status !== 'ok') return failed()
+        acknowledged = sequence
+        if (needsAck.current) {
+          needsAck.current = false
+          setConnected(true)
+        }
+      }).catch(failed)
+    }
+    publish.current = (fix) => {
+      const previous = latest
+      latest = fix
+      if (!joined) return
+      if (!fix || !isPositionFresh(fix.updated_at, Date.now())) {
+        if (previous || needsAck.current) monitor(channel.untrack())
+        return
+      }
+      monitor(channel.track({ ...fix, player_id: myPlayerId, team_id: myTeamId }))
+    }
     const rebuild = () => {
+      if (disposed || !joined) return
       const state = channel.presenceState<PresencePayload>()
       const next: Record<string, PresencePayload> = {}
       for (const [key, entries] of Object.entries(state)) {
@@ -82,39 +118,27 @@ export function usePresence(
       .on('presence', { event: 'join' }, rebuild)
       .on('presence', { event: 'leave' }, rebuild)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          subscribedRef.current = true
-          retryScheduledRef.current = false
-          // Flush any pending payload accumulated before subscribe completed.
-          const pending = pendingPayloadRef.current
-          if (pending) {
-            channel.track(pending).catch(() => {})
-          }
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          // Handshake failed. Tear this channel down and re-subscribe shortly
-          // (unless we're unmounting) so the device doesn't get stuck with an
-          // empty presence map.
-          subscribedRef.current = false
-          if (!closingRef.current && !retryScheduledRef.current) {
-            retryScheduledRef.current = true
-            retryTimer = setTimeout(() => setRetryTick((n) => n + 1), 2000)
-          }
-        }
+        if (disposed) return
+        if (status !== 'SUBSCRIBED') return lost()
+        if (retryTimer !== null) clearTimeout(retryTimer)
+        retryTimer = null
+        joined = true
+        acknowledged = sent
+        setConnected(!needsAck.current)
+        publish.current(currentFix.current)
       })
 
-    channelRef.current = channel
-
     return () => {
-      closingRef.current = true
-      subscribedRef.current = false
-      channelRef.current = null
+      disposed = true
+      publish.current = () => {}
+      setConnected(false)
       if (retryTimer) clearTimeout(retryTimer)
       // untrack is best-effort; removeChannel tears everything down anyway.
       channel.untrack().catch(() => {})
       supabase.removeChannel(channel)
       setPresence({})
     }
-  }, [gameId, myPlayerId, retryTick])
+  }, [gameId, myPlayerId, myTeamId, retryTick])
 
   // Presence leave events are not instantaneous on a dropped mobile network.
   // Prune any last-known fix that has not been refreshed for 30 seconds, as
@@ -134,28 +158,5 @@ export function usePresence(
     return () => window.clearInterval(timer)
   }, [])
 
-  // 2) Publish my position when it changes (and ids are known).
-  useEffect(() => {
-    if (!myPlayerId || !myTeamId || !myPosition) return
-
-    const payload: PresencePayload = {
-      player_id: myPlayerId,
-      team_id: myTeamId,
-      lat: myPosition.lat,
-      lng: myPosition.lng,
-      accuracy: myPosition.accuracy,
-      updated_at: myPosition.updated_at,
-    }
-    pendingPayloadRef.current = payload
-
-    const channel = channelRef.current
-    if (!channel || !subscribedRef.current) return
-
-    channel.track(payload).catch(() => {
-      // Track may fail if the channel is mid-teardown; the next position
-      // update (or the subscribe callback) will retry from pendingPayloadRef.
-    })
-  }, [myPlayerId, myTeamId, myPosition])
-
-  return { presence }
+  return { presence, connected }
 }

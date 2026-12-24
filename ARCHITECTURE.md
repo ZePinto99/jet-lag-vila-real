@@ -555,6 +555,8 @@ Remaining deployment/field work is operational rather than a missing game flow:
 4. Complete the documented v1.1 anonymous-auth/team-scoped SELECT-policy hardening before treating participants as adversarial clients.
 5. Field-check broad landmark centroids and real-device GPS/push behavior in Vila Real.
 
+**Live-map backlog:** [Daylight tactical map](docs/design/live-map-daylight-tactical.md) — design approved, implementation pending. The layout must pass the outdoor checklist in Vila Real before merge.
+
 ---
 
 ## 10. Infrastructure

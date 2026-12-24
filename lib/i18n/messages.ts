@@ -71,6 +71,36 @@ export const MESSAGES: MessageDict = {
   'common.game': { en: 'Game', pt: 'Jogo' },
   'common.player': { en: 'Player', pt: 'Jogador' },
 
+  // ---------- join ----------
+  'join.code': { en: 'Game code', pt: 'Código do jogo' },
+  'join.name': { en: 'Your name', pt: 'O teu nome' },
+  'join.example': { en: 'e.g. Sam', pt: 'Ex.: Ana' },
+  'join.side': { en: 'Preferred side', pt: 'Equipa preferida' },
+  'join.side_hint': {
+    en: 'If your preferred team is full, choose the other side.',
+    pt: 'Se a tua equipa preferida estiver cheia, escolhe a outra.',
+  },
+  'join.busy': { en: 'Joining…', pt: 'A entrar…' },
+  'join.invalid_code': {
+    en: 'Enter the 4-letter game code.',
+    pt: 'Introduz o código de 4 letras do jogo.',
+  },
+  'join.invalid_name': { en: 'Enter a display name.', pt: 'Introduz o teu nome.' },
+  'join.not_found': {
+    en: 'Game not found. Check the code.',
+    pt: 'Jogo não encontrado. Confirma o código.',
+  },
+  'join.team_full': {
+    en: 'This team is full. Choose the other side.',
+    pt: 'Esta equipa está cheia. Escolhe a outra.',
+  },
+  'join.game_full': { en: 'This game is full.', pt: 'Este jogo está cheio.' },
+  'join.closed': { en: 'This game has already started.', pt: 'Este jogo já começou.' },
+  'join.failed': {
+    en: 'Could not join the game. Try again.',
+    pt: 'Não foi possível entrar no jogo. Tenta novamente.',
+  },
+
   // ---------- lobby ----------
   'lobby.title': { en: 'Lobby', pt: 'Sala de espera' },
   'lobby.share_hint': {
@@ -93,6 +123,10 @@ export const MESSAGES: MessageDict = {
   'lobby.on_side_west': { en: 'On West', pt: 'No Oeste' },
   'lobby.on_side_east': { en: 'On East', pt: 'no Este' },
   'lobby.switch_team': { en: 'Switch to other team', pt: 'Mudar de equipa' },
+  'lobby.switch_when_ready': {
+    en: 'Mark yourself not ready before switching teams.',
+    pt: 'Seleciona «Não pronto» antes de mudares de equipa.',
+  },
   'lobby.switching': { en: 'Switching…', pt: 'A mudar…' },
   'lobby.start_game': { en: 'Start game', pt: 'Começar jogo' },
   'lobby.starting': { en: 'Starting…', pt: 'A começar…' },
@@ -200,6 +234,47 @@ export const MESSAGES: MessageDict = {
   'live.load_error': {
     en: 'Could not load live state.',
     pt: 'Não foi possível carregar o estado do jogo.',
+  },
+  'recovery.retry': { en: 'Retry', pt: 'Tentar novamente' },
+  'recovery.retry_gps': { en: 'Retry GPS', pt: 'Tentar GPS novamente' },
+  'recovery.offline': { en: 'Offline — check your connection.', pt: 'Sem rede — verifica a ligação.' },
+  'recovery.reconnecting': { en: 'Reconnecting…', pt: 'A restabelecer a ligação…' },
+  'recovery.positions': {
+    en: 'Reconnecting player positions. Radar and Tag may be unavailable.',
+    pt: 'A restabelecer as posições dos jogadores. Radar e Apanhar podem estar indisponíveis.',
+  },
+  'recovery.gps_fresh': { en: 'GPS ready', pt: 'GPS disponível' },
+  'recovery.stale_board': {
+    en: 'Showing the last available board. Updates may be delayed.',
+    pt: 'A mostrar o último estado disponível. Pode haver atrasos nas atualizações.',
+  },
+  'recovery.gps_off': { en: 'GPS off', pt: 'GPS desligado' },
+  'recovery.gps_acquiring': { en: 'Acquiring GPS…', pt: 'A obter posição GPS…' },
+  'recovery.gps_denied': {
+    en: 'GPS denied. Allow location in your browser settings, then retry.',
+    pt: 'GPS recusado. Permite o acesso à localização no navegador e tenta novamente.',
+  },
+  'recovery.gps_unsupported': {
+    en: 'GPS unavailable. Open the game in a browser with location support.',
+    pt: 'GPS indisponível. Abre o jogo num navegador com suporte de localização.',
+  },
+  'recovery.gps_unavailable': {
+    en: 'GPS unavailable. Check location services and move into open space.',
+    pt: 'GPS indisponível. Verifica os serviços de localização e vai para um espaço aberto.',
+  },
+  'recovery.gps_stale': {
+    en: 'GPS out of date. Keep the app open for a new fix.',
+    pt: 'GPS desatualizado. Mantém a app aberta para atualizar a posição.',
+  },
+  'recovery.gps_uncertain': {
+    en: 'Weak GPS. Move into open space for a better fix.',
+    pt: 'Sinal GPS fraco. Vai para um espaço aberto para melhorar a precisão.',
+  },
+  'recovery.return_target': { en: 'Return to {name} to submit.', pt: 'Volta a {name} para enviar.' },
+  'recovery.check_photo': { en: 'Check photo result', pt: 'Consultar resultado da foto' },
+  'recovery.retry_map': {
+    en: 'Flag attempt not confirmed. Return to Map to retry.',
+    pt: 'Tentativa não confirmada. Volta ao mapa para tentar novamente.',
   },
 
   // ---------- live settings ----------
@@ -479,14 +554,14 @@ export const MESSAGES: MessageDict = {
   },
   'flag_attempt.confirm': { en: 'Attempt flag at {name}?', pt: 'Tentar bandeira em {name}?' },
   'flag_attempt.toast_real': {
-    en: 'REAL FLAG — RUN HOME!',
-    pt: 'BANDEIRA REAL — CORRE PARA CASA!',
+    en: 'Real flag photographed.',
+    pt: 'Bandeira real fotografada.',
   },
   'flag_attempt.toast_decoy': {
     en: 'Decoy! Team fined {c} coins; intel kept.',
     pt: 'Engano! A equipa perde {c} moedas; mantém a informação.',
   },
-  'flag_attempt.toast_empty': { en: 'Empty. Nothing here.', pt: 'Vazio. Nada aqui.' },
+  'flag_attempt.toast_empty': { en: 'Empty.', pt: 'Vazio.' },
   'flag_carrier.title': { en: 'YOU HAVE THE FLAG', pt: 'TENS A BANDEIRA' },
   'flag_carrier.run_to': { en: 'Run to {name}', pt: 'Corre para {name}' },
   'flag_carrier.distance': { en: '~{m} m away', pt: 'a ~{m} m' },
@@ -899,6 +974,10 @@ export const MESSAGES: MessageDict = {
     en: 'Photo upload failed — try again.',
     pt: 'Falha ao enviar a foto — tenta de novo.',
   },
+  'attempt.err_receipt_not_found': {
+    en: 'No result recorded yet. Your photo is still here.',
+    pt: 'Ainda não há resultado. A tua foto continua aqui.',
+  },
   'attempt.err_generic': {
     en: 'Could not complete the flag attempt. Try again.',
     pt: 'Não foi possível concluir a tentativa à bandeira. Tenta novamente.',
@@ -962,13 +1041,13 @@ export const MESSAGES: MessageDict = {
   // woven in so 2+ player teams know who did what.
   'moment.capture.title': { en: 'FLAG CAPTURED!', pt: 'BANDEIRA CAPTURADA!' },
   'moment.capture.sub': {
-    en: '{player} found the real flag at {name} — run to home base!',
-    pt: '{player} encontrou a bandeira real em {name} — corram para a base!',
+    en: '{player} found the real flag at {name}.',
+    pt: '{player} encontrou a bandeira real em {name}.',
   },
   'moment.discovered.title': { en: 'FLAG DISCOVERED!', pt: 'BANDEIRA DESCOBERTA!' },
   'moment.discovered.sub': {
-    en: '{player} found your flag at {name} — intercept them!',
-    pt: '{player} encontrou a tua bandeira em {name} — intercetem!',
+    en: '{player} found your flag at {name}.',
+    pt: '{player} encontrou a tua bandeira em {name}.',
   },
   'moment.tag_made.title': { en: 'RAIDER TAGGED!', pt: 'ATACANTE APANHADO!' },
   // 0058: a tag fines coins, it does NOT take intel. This subtitle said
@@ -1357,8 +1436,8 @@ export const MESSAGES: MessageDict = {
   'guide.sixty.nav': { en: '60 seconds', pt: '60 segundos' },
   'guide.sixty.heading': { en: 'The game in 60 seconds', pt: 'O jogo em 60 segundos' },
   'guide.sixty.goal': {
-    en: 'Two teams. Each hides one real flag among five candidate landmarks. First team to photograph the enemy’s real flag and walk it back to their own home base wins.',
-    pt: 'Duas equipas. Cada uma esconde uma bandeira verdadeira entre cinco locais candidatos. Ganha a primeira equipa que fotografar a bandeira verdadeira do adversário e a levar até à sua própria base.',
+    en: 'Two equal teams each hide a flag at one of five landmarks. To win, the player who photographs the enemy’s real flag must walk back to their own base without being tagged.',
+    pt: 'Duas equipas com o mesmo número de jogadores. Cada uma esconde a bandeira num de cinco locais. Para ganhar, quem fotografa a bandeira verdadeira do adversário tem de voltar a pé à sua base sem ser capturado.',
   },
   'guide.sixty.walking': {
     en: 'On foot only — no buses, taxis, scooters or lifts.',
@@ -1379,12 +1458,12 @@ export const MESSAGES: MessageDict = {
   'guide.where.nav': { en: 'The map', pt: 'O mapa' },
   'guide.where.heading': { en: 'Where you play', pt: 'Onde se joga' },
   'guide.where.body': {
-    en: 'Everything happens inside a {radius} m circle centred on Vila Real. Step outside of it and you are out of bounds.',
-    pt: 'Tudo acontece dentro de um círculo de {radius} m centrado em Vila Real. Se saíres dele, ficas fora dos limites.',
+    en: 'Play within {radius} m of Avenida Carvalho Araújo in Vila Real. The app warns you near the boundary and outside it, without a penalty.',
+    pt: 'Joga num raio de {radius} m em torno da Avenida Carvalho Araújo, em Vila Real. A app avisa-te quando te aproximas do limite ou o ultrapassas, sem penalização.',
   },
   'guide.where.pools': {
-    en: 'Each team gets a pool of {n} landmarks on its own side of the city and picks {pick} as candidates: {real} for the real flag, {decoy} for decoys and {empty} empty locations.',
-    pt: 'Cada equipa recebe um conjunto de {n} locais no seu lado da cidade e escolhe {pick} como candidatos: {real} para a bandeira verdadeira, {decoy} para enganos e {empty} locais vazios.',
+    en: 'At your base, pick {pick} of your team’s {n} landmarks. Both teams see the candidates during play. Keep their roles secret: {real} real flag, {decoy} decoys and {empty} empty spots.',
+    pt: 'Na base, escolhe {pick} dos {n} locais da tua equipa. Durante o jogo, ambas as equipas veem os candidatos. Mantém em segredo o que há em cada um: {real} bandeira verdadeira, {decoy} enganos e {empty} locais vazios.',
   },
   'guide.where.markers': {
     en: 'You place identical physical markers at the real flag and both decoys. The empty spots get nothing — so a marker you find could be either.',
@@ -1423,16 +1502,16 @@ export const MESSAGES: MessageDict = {
     pt: 'As zonas sobrepõem-se no centro da cidade. Um adversário que chegue a menos de {n} m de um dos teus candidatos conta como atacante para ti mesmo aí — podes ser, ao mesmo tempo, defensor do teu terreno e atacante no terreno adversário.',
   },
   'guide.roles.radar': {
-    en: 'When an opponent with the app open and GPS active enters any of your team’s {radius} m candidate zones, every teammate viewing the map sees their position as a radar blip. During unpaused play, the blip appears for {on} s, disappears for {off} s, and repeats. After an updated position arrives, the next blip can be up to {off} s away; GPS and network delay can add to this.',
-    pt: 'Quando um adversário com a app aberta e o GPS ativo entra numa das zonas de {radius} m à volta dos candidatos da tua equipa, todos os colegas com o mapa aberto veem a posição dele como um ponto de radar. Durante o jogo sem pausa, o ponto aparece durante {on} s, desaparece durante {off} s e repete o ciclo. Depois de chegar uma posição atualizada, o próximo ponto pode demorar até {off} s; o GPS e a rede podem acrescentar mais tempo.',
+    en: 'Your whole team can see opponents within {radius} m of your candidates, even from elsewhere. Both phones must be online and the opponent’s GPS up to date. During play the radar shares one cycle: {on} s on, {off} s off. Entry doesn’t trigger a ping. Allow up to {off} s plus GPS and network delays.',
+    pt: 'Toda a tua equipa pode ver os adversários num raio de {radius} m dos vossos candidatos, mesmo à distância. Ambos os telemóveis precisam de ligação à rede e a posição GPS do adversário tem de estar atualizada. O ciclo é igual para todos: {on} s visível, {off} s oculto. A entrada não gera um sinal imediato. Pode demorar até {off} s, mais o atraso do GPS e da rede.',
   },
   'guide.roles.radar_tag': {
-    en: 'A radar blip only shows that an opponent is in your zone. A legal Tag still requires you to be inside your zone, close enough, and able to tag that opponent under the raider rules.',
-    pt: 'O ponto de radar só mostra que há um adversário na tua zona. Para o capturares, tens de estar dentro da tua zona, suficientemente perto e cumprir as regras que determinam se esse adversário pode ser capturado.',
+    en: 'A blip alone doesn’t enable Tag. You must be in your zone and close to an eligible raider.',
+    pt: 'Um ponto no radar não basta para capturar. Tens de estar na tua zona e perto de um adversário que conte como atacante.',
   },
   'guide.roles.diagram_alt': {
-    en: 'Three overlapping 200-metre circles around Team West’s candidate landmarks form one lumpy defense zone, with a separate circle for Team East. Numbered pins show a teammate inside the zone, an enemy who has walked into it, and you standing outside it.',
-    pt: 'Três círculos de 200 metros sobrepostos em volta dos locais candidatos da Equipa Oeste formam uma zona de defesa irregular, com um círculo separado para a Equipa Este. Pinos numerados mostram um colega dentro da zona, um adversário que entrou nela e tu fora dela.',
+    en: 'Overlapping circles of radius {radius} m form the West defense zone. A teammate and an opponent are inside it; you are outside it.',
+    pt: 'Os círculos sobrepostos de {radius} m de raio formam a zona de defesa do Oeste. Um colega e um adversário estão dentro da zona e tu estás fora.',
   },
   'guide.roles.label_zone': { en: 'Your zone', pt: 'A tua zona' },
   'guide.roles.label_one': {
@@ -1452,20 +1531,24 @@ export const MESSAGES: MessageDict = {
   'guide.tag.nav': { en: 'Tagging', pt: 'Capturas' },
   'guide.tag.heading': { en: 'Tagging and being tagged', pt: 'Capturar e ser capturado' },
   'guide.tag.body': {
-    en: 'Get within {radius} m of an enemy raider while you are inside your own defense zone and the Tag button lights up on its own. There is nothing to type.',
-    pt: 'Chega a menos de {radius} m de um atacante adversário enquanto estás dentro da tua zona de defesa e o botão de captura acende sozinho. Não há nada para escrever.',
+    en: 'Inside your defense zone, Tag lights up within {radius} m of an enemy raider. Both phones need fresh GPS positions.',
+    pt: 'Na tua zona de defesa, o botão de captura acende-se quando estás a {radius} m ou menos de um atacante adversário. Ambos os telemóveis precisam de posições GPS atualizadas.',
   },
   'guide.tag.bunching': {
-    en: 'One tap catches every raider inside that circle at once — but it costs their team up to {c} coins in total, however many are caught. The fine is limited by their balance. Their intel cards are never taken.',
-    pt: 'Um toque apanha todos os atacantes dentro desse círculo ao mesmo tempo — mas custa à equipa deles até {c} moedas no total, independentemente de quantos sejam apanhados. A multa fica limitada ao saldo disponível. As cartas de intel deles nunca são retiradas.',
+    en: 'One tap catches all eligible raiders in range. Their team keeps its intel and pays up to {c} coins per tap, not per player. The fine is capped at the available balance. With a zero or negative balance, they pay nothing.',
+    pt: 'Um toque apanha todos os atacantes ao alcance, salvo os imunes. A equipa deles mantém as cartas de intel e paga até {c} moedas por toque, não por jogador. A multa não ultrapassa o saldo disponível. Com saldo zero ou negativo, não paga nada.',
+  },
+  'guide.tag.respawn': {
+    en: 'After a tag or decoy, confirm arrival at the nearest neutral landmark assigned by the app. Walk at least {leave} m away and confirm departure. Until then you’re immune to tags but can’t act.',
+    pt: 'Após uma captura ou um engano, confirma a chegada ao local neutro mais próximo indicado pela app. Afasta-te pelo menos {leave} m e confirma a saída. Até lá, não podes ser capturado nem realizar ações.',
   },
   'guide.tag.tolerance': {
-    en: 'Your phone lights the button at {client} m; the server allows up to {server} m, because two phones in a narrow street rarely agree. The server’s number is the one that counts.',
-    pt: 'O teu telemóvel acende o botão aos {client} m; o servidor aceita até {server} m, porque dois telemóveis numa rua estreita raramente concordam. O número do servidor é o que conta.',
+    en: 'The button uses {client} m. The server allows up to {server} m for GPS drift.',
+    pt: 'O botão usa um raio de {client} m. O servidor aceita até {server} m para compensar erros de GPS.',
   },
   'guide.tag.diagram_alt': {
-    en: 'A defender at the centre of a 5-metre circle containing two enemy raiders, and below it the two respawn stages: walk to the assigned neutral landmark, then confirm and walk 45 metres away.',
-    pt: 'Um defensor no centro de um círculo de 5 metros com dois atacantes adversários, e abaixo as duas fases de regresso: caminhar até ao local neutro atribuído, confirmar e afastar-se 45 metros.',
+    en: 'One tap catches both raiders within {radius} m. Each confirms arrival at their assigned neutral landmark, then confirms departure at least {leave} m away.',
+    pt: 'Um toque captura os dois atacantes num raio de {radius} m. Cada um confirma a chegada ao local neutro indicado e depois confirma a saída a pelo menos {leave} m de distância.',
   },
   'guide.tag.label_radius': { en: '{n} m', pt: '{n} m' },
   'guide.tag.label_defender': { en: 'You', pt: 'Tu' },
@@ -1475,28 +1558,28 @@ export const MESSAGES: MessageDict = {
     pt: 'Equipa: multa até {c} moedas',
   },
   'guide.tag.label_step1': {
-    en: 'Walk to the assigned neutral landmark',
-    pt: 'Caminha até ao local neutro atribuído',
+    en: 'Confirm arrival at the assigned neutral landmark',
+    pt: 'Confirma a chegada ao local neutro indicado',
   },
   'guide.tag.label_step2': {
-    en: 'Confirm, then walk {n} m away',
-    pt: 'Confirma e afasta-te {n} m',
+    en: 'Walk at least {n} m away and confirm departure',
+    pt: 'Afasta-te pelo menos {n} m e confirma a saída',
   },
 
   // -- 5. camping --
   'guide.camping.nav': { en: 'Camping', pt: 'Acampar' },
   'guide.camping.heading': { en: 'Don’t camp your own flag', pt: 'Não acampes na tua bandeira' },
   'guide.camping.body': {
-    en: 'Standing guard on your own flag is the one thing you cannot do. Loiter within {radius} m of any of your own candidates and the app switches off your own Tag button, leaving you next to your flag unable to defend it.',
-    pt: 'Ficar de guarda à tua própria bandeira é a única coisa que não podes fazer. Fica a menos de {radius} m de qualquer um dos teus candidatos e a app desliga o teu próprio botão de captura, deixando-te ao lado da bandeira sem a poder defender.',
+    en: 'Stay within {radius} m of any of your candidates and the app warns you at {warn} s, then disables Tag at {lock} s. Stay outside the inner circle for {reset} s to reset.',
+    pt: 'Se ficares num raio de {radius} m de qualquer candidato da tua equipa, a app avisa-te aos {warn} s e desativa a captura aos {lock} s. Fica fora do círculo interior durante {reset} s para voltares a capturar.',
   },
   'guide.camping.patrol': {
-    en: 'Patrol the ring instead: stay in your zone, keep out of the inner circle.',
-    pt: 'Patrulha o anel: mantém-te na tua zona, mas fora do círculo interior.',
+    en: 'Patrol outside the inner circle with the app open so you see the warning. The timer only counts while you share your position. Reloading won’t reset it.',
+    pt: 'Patrulha fora do círculo interior com a app aberta para veres o aviso. O tempo só conta enquanto partilhas a posição. Recarregar a página não reinicia a contagem.',
   },
   'guide.camping.diagram_alt': {
-    en: 'A hatched 50-metre no-standing circle around your own candidate landmark, with a timeline marking a warning at 90 seconds and the Tag button switching off at 120 seconds.',
-    pt: 'Um círculo tracejado de 50 metros em volta do teu local candidato onde não podes ficar, com uma linha temporal que marca um aviso aos 90 segundos e o botão de captura a desligar aos 120 segundos.',
+    en: 'Camping within {radius} m: warning at {warn} s, Tag disabled at {lock} s, reset after {reset} s outside.',
+    pt: 'Acampar num raio de {radius} m: aviso aos {warn} s, captura desativada aos {lock} s, reposição após {reset} s fora do círculo.',
   },
   'guide.camping.label_radius': { en: '{n} m — don’t linger', pt: '{n} m — não fiques' },
   'guide.camping.label_landmark': { en: 'Your own candidate', pt: 'O teu candidato' },
@@ -1514,22 +1597,22 @@ export const MESSAGES: MessageDict = {
   'guide.flag.nav': { en: 'Flag attempts', pt: 'Tentativas' },
   'guide.flag.heading': { en: 'Attempting a flag', pt: 'Tentar uma bandeira' },
   'guide.flag.body': {
-    en: 'Walk to an enemy candidate, get within about {range} m and tap Attempt. The app reveals a small photo task, you submit a real photo, and the server checks your GPS before telling you what you found.',
-    pt: 'Vai até um candidato adversário, chega a cerca de {range} m e toca em Tentar. A app revela uma pequena tarefa fotográfica; envias uma fotografia tirada no local e o servidor verifica o teu GPS antes de te dizer o que encontraste.',
+    en: 'With a fresh GPS fix within {start} m of an enemy candidate, tap Attempt flag. Opening the task can alert both teams. Submit your photo on the spot.',
+    pt: 'Com a posição GPS atualizada, a {start} m ou menos de um candidato adversário, toca em Tentar bandeira. Abrir a tarefa pode alertar ambas as equipas. Envia a fotografia no local.',
   },
   'guide.flag.protection': {
     en: 'No attempts in the first {n} minutes — use that time to earn coins and buy intel.',
     pt: 'Sem tentativas nos primeiros {n} minutos — aproveita para ganhar moedas e comprar intel.',
   },
   'guide.flag.public_text': {
-    en: 'The photo task is public and the same whether or not the flag is there, so reading it tells you nothing. That is also why hardening tightens the GPS radius instead of changing the task — a harder task would give the real flag away.',
-    pt: 'A tarefa fotográfica é pública e é igual esteja ou não lá a bandeira, por isso lê-la não te diz nada. É também por isso que reforçar aperta o raio de GPS em vez de mudar a tarefa — uma tarefa mais difícil denunciaria a bandeira verdadeira.',
+    en: 'The app checks GPS again when you submit: {range} m, or {hardened} m if hardened. Hardening never changes the photo task.',
+    pt: 'Ao enviares a fotografia, a app volta a verificar o GPS: o limite é de {range} m, ou {hardened} m se a bandeira estiver reforçada. O reforço não altera a tarefa.',
   },
   'guide.flag.diagram_alt': {
-    en: 'One photographed marker branching into three outcomes: the real flag lets you walk home to win, a decoy fines your team {c} coins and locks the landmark for {n} minutes, and an empty spot only locks the landmark for {n} minutes.',
-    pt: 'A fotografia de um marcador pode dar três resultados: com a bandeira verdadeira, regressas à base para ganhar; um engano multa a tua equipa em {c} moedas e bloqueia o local durante {n} minutos; um local vazio apenas bloqueia o local durante {n} minutos.',
+    en: 'Real flag: return to base to win. Empty: your team can’t retry here for {n} minutes. Decoy: same lockout, plus a {c}-coin team fine and a neutral respawn for you.',
+    pt: 'Bandeira verdadeira: volta à base para ganhar. Local vazio: a tua equipa não pode voltar a tentar aqui durante {n} minutos. Engano: o mesmo bloqueio, mais uma multa de {c} moedas à equipa e uma ida ao local neutro para ti.',
   },
-  'guide.flag.label_start': { en: 'You photograph a marker', pt: 'Fotografas um marcador' },
+  'guide.flag.label_start': { en: 'Submit your photo', pt: 'Envia a fotografia' },
   'guide.flag.label_real': { en: 'Real flag', pt: 'Verdadeira' },
   'guide.flag.label_real_body': { en: 'Walk home to win', pt: 'Regressa à base para ganhar' },
   'guide.flag.label_decoy': { en: 'Decoy', pt: 'Engano' },
@@ -1540,28 +1623,28 @@ export const MESSAGES: MessageDict = {
   'guide.flag.label_empty': { en: 'Empty', pt: 'Vazio' },
   'guide.flag.label_empty_body': { en: 'No coin fine', pt: 'Sem multa' },
   'guide.flag.lockout': {
-    en: 'A decoy or an empty spot locks that landmark for your team for {n} minutes.',
-    pt: 'Um engano ou um local vazio bloqueia esse local para a tua equipa durante {n} minutos.',
+    en: 'An empty spot only locks that landmark for your team for {n} minutes. A decoy adds a fine of {c} coins, even into debt. Your team keeps its intel, but you must respawn at the assigned neutral landmark.',
+    pt: 'Um local vazio fica apenas bloqueado para a tua equipa durante {n} minutos. Se for um engano, a equipa também paga {c} moedas, mesmo que fique em dívida. A equipa mantém as cartas de intel, mas tens de ir ao local neutro indicado, como após uma captura.',
   },
   'guide.flag.carrier': {
-    en: 'Find the real flag and the app tells everyone immediately — including the team you just robbed. They will come for you on the walk home.',
-    pt: 'Se encontrares a bandeira verdadeira, a app avisa todos de imediato — incluindo a equipa cuja bandeira acabaste de roubar. Vão atrás de ti no caminho de volta.',
+    en: 'Real flag: both teams are alerted. Reach your base to win. If tagged, you drop the flag. The discovery still scores, but your team needs a new photo and another trip home.',
+    pt: 'Bandeira verdadeira: a app avisa ambas as equipas. Chega à tua base para ganhar. Se fores capturado, perdes a bandeira. A descoberta continua a valer pontos, mas a equipa precisa de uma nova fotografia e de voltar à base com a bandeira.',
   },
 
   // -- 7. coins, intel and curses --
   'guide.economy.nav': { en: 'Coins', pt: 'Moedas' },
   'guide.economy.heading': { en: 'Coins, intel and curses', pt: 'Moedas, intel e maldições' },
   'guide.economy.body': {
-    en: 'You start with {start} coins and earn {bonus} more every {interval} minutes just for playing. Challenges are the real income: {min}–{max} coins each, three live at a time, and {first} extra for the first team to finish any of them.',
-    pt: 'Começas com {start} moedas e ganhas mais {bonus} a cada {interval} minutos só por jogares. Os desafios são a principal fonte de moedas: {min}–{max} moedas cada, três ativos ao mesmo tempo e mais {first} para a primeira equipa que completar um deles.',
+    en: 'Your team shares {start} coins to start and earns {bonus} more every {interval} minutes. Up to three challenges are active at once, worth {min}–{max} coins each. The first team to complete one earns {first} extra.',
+    pt: 'A tua equipa começa com um saldo comum de {start} moedas e ganha mais {bonus} a cada {interval} minutos. Há até três desafios ativos, que valem {min}–{max} moedas cada. A primeira equipa a concluir um ganha mais {first} moedas.',
   },
   'guide.economy.review': {
-    en: 'Photo challenges go to the other team to check. If they don’t reject it within {n} seconds it passes automatically.',
-    pt: 'Os desafios com fotografia vão à outra equipa para verificação. Se não os rejeitarem em {n} segundos, passam automaticamente.',
+    en: 'For a location challenge, submit within {range} m of its landmark. The other team reviews photo proof. Unless rejected within {n} seconds, it passes automatically.',
+    pt: 'Nos desafios com local definido, envia a prova num raio de {range} m desse local. A outra equipa verifica a fotografia. Se não a rejeitar em {n} segundos, a aprovação é automática.',
   },
   'guide.economy.spending': {
-    en: 'Coins buy three things: intel to narrow down their flag ({intelMin}–{intelMax}), curse dice to slow them down ({die} each, roll 1–3 at once), and one {harden}-coin hardening of your own real flag.',
-    pt: 'As moedas compram três coisas: intel para localizar a bandeira deles ({intelMin}–{intelMax}), dados de maldição para os atrasar ({die} cada, lança 1 a 3 de uma vez), e um reforço da tua própria bandeira por {harden} moedas.',
+    en: 'Anyone on the team can buy intel ({intelMin}–{intelMax} coins), roll curse dice ({die} each) or harden your real flag ({harden}, once per game).',
+    pt: 'Qualquer jogador pode comprar intel ({intelMin}–{intelMax} moedas), lançar dados de maldição ({die} cada) ou reforçar a bandeira verdadeira da equipa ({harden}, uma vez por jogo).',
   },
   'guide.economy.debt': {
     en: 'A decoy fine can take the shared team balance below zero. Coins earned pay off that debt first; you can buy again once your balance covers the price.',
@@ -1613,8 +1696,8 @@ export const MESSAGES: MessageDict = {
     pt: 'Apenas registo — efeito da app nas moedas, na informação ou nos teus botões.',
   },
   'guide.curses.placed': {
-    en: 'Placed curses are different: you arm one at a landmark and it waits, hidden, for an enemy to walk in. They cannot see it coming.',
-    pt: 'As maldições colocadas são diferentes: armas uma num local e ela fica escondida à espera que um adversário entre. O adversário não sabe que lá está.',
+    en: 'Placed curses cost {min}–{max} coins. During setup or play, hide up to one trap at each of your candidates. An opponent entering the area can trigger it.',
+    pt: 'As maldições colocadas custam {min}–{max} moedas. Na preparação ou durante o jogo, podes esconder uma armadilha em cada local candidato da tua equipa. Um adversário pode ativá-la ao entrar na zona.',
   },
   'guide.curses.team_size': {
     en: 'In a 1v1 game, curses and challenges that need a teammate are left out.',
@@ -1625,12 +1708,12 @@ export const MESSAGES: MessageDict = {
   'guide.intel.nav': { en: 'Intel', pt: 'Intel' },
   'guide.intel.heading': { en: 'Reading intel', pt: 'Interpretar as cartas de intel' },
   'guide.intel.body': {
-    en: 'Intel does not point at the flag — it crosses candidates off. Your team may hold at most {cap} cards at a time. Cards stay visible after tags and decoys. If an Intel Loss curse destroys one, the slot reopens, but you can never buy the same card twice.',
-    pt: 'A informação não aponta para a bandeira — elimina candidatos. A tua equipa pode ter, no máximo, {cap} cartas ao mesmo tempo. As cartas continuam visíveis depois de capturas e enganos. Se uma maldição Perda de Intel destruir uma delas, o espaço fica livre, mas nunca podes voltar a comprar a mesma carta.',
+    en: 'Intel gives clues about the real flag. Your team can hold up to {cap} cards at once. Losing a card frees a slot, but you can never buy the same card twice.',
+    pt: 'As cartas de intel dão pistas sobre a bandeira verdadeira. A tua equipa pode ter até {cap} cartas ao mesmo tempo. Perder uma carta liberta espaço, mas nunca podes comprar a mesma carta duas vezes.',
   },
   'guide.intel.sequence': {
-    en: 'Sequence matters. A north/south split halves five candidates to two or three; an eliminate card then takes one of those away. Buying two cards that rule out the same ground wastes one.',
-    pt: 'A ordem importa. Uma divisão norte/sul reduz cinco candidatos a dois ou três; uma carta de eliminação tira depois um deles. Comprar duas cartas que excluem o mesmo terreno desperdiça uma.',
+    en: 'North/South uses the full enemy pool, so the split varies. Direction highlights a sector without eliminating candidates. Hot/Cold gives a distance range at purchase and never updates.',
+    pt: 'Norte/Sul usa todos os locais possíveis da equipa adversária, por isso a divisão varia. Direção destaca um setor sem excluir locais. Quente/Frio indica um intervalo de distância no momento da compra e não se atualiza.',
   },
   'guide.intel.loss': {
     en: 'A tag fines your team up to {tag} coins; a decoy fines it {decoy} coins, even into debt. Neither removes intel. An Intel Loss curse can still discard one card.',
@@ -1655,8 +1738,8 @@ export const MESSAGES: MessageDict = {
   'guide.mistakes.nav': { en: 'Common mistakes', pt: 'Erros comuns' },
   'guide.mistakes.heading': { en: 'How to lose by accident', pt: 'Como perder sem querer' },
   'guide.mistakes.decoy': {
-    en: 'Photographing a decoy on a hunch. Your team pays a {c}-coin fine and cannot retry that landmark for {n} minutes. The fine applies even if it puts your team in debt.',
-    pt: 'Fotografar um engano por palpite. A tua equipa paga uma multa de {c} moedas e não pode voltar a tentar nesse local durante {n} minutos. A multa aplica-se mesmo que a equipa fique em dívida.',
+    en: 'Guessing wrong on a decoy. You must respawn. Your team pays {c} coins even into debt and can’t retry here for {n} minutes.',
+    pt: 'Cair num engano. Tens de regressar pelo local neutro. A equipa paga {c} moedas mesmo que fique em dívida e não pode voltar a tentar aqui durante {n} minutos.',
   },
   'guide.mistakes.camping': {
     en: 'Guarding your own flag too closely. Past {n} seconds inside the inner circle your own Tag button stops working.',
@@ -1667,8 +1750,8 @@ export const MESSAGES: MessageDict = {
     pt: 'Sair do círculo de jogo sem dar conta. Atenção ao limite no mapa.',
   },
   'guide.mistakes.clock': {
-    en: 'Forgetting the walk. Crossing town between the two home bases takes roughly 15 minutes each way — a flag you find late may not make it home.',
-    pt: 'Esquecer a caminhada. Atravessar a cidade entre as duas bases leva cerca de 15 minutos em cada sentido — uma bandeira encontrada tarde pode não chegar a casa.',
+    en: 'Finding the flag too late. Allow time to walk back to your base, including detours.',
+    pt: 'Encontrar a bandeira demasiado tarde. Reserva tempo para voltar a pé à base, contando com possíveis desvios.',
   },
   'guide.mistakes.radar': {
     en: 'Thinking the enemy radar is broken. It pulses on and off on purpose, and only ever shows enemies standing inside your own defense zones.',

@@ -11,8 +11,9 @@
 //
 // The attempter themselves never gets a toast (they have the in-UI result).
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { haversineMeters } from '@/lib/geo/haversine'
+import { isPositionFresh } from '@/lib/geo/positionFreshness'
 import { DEFENSE_ZONE_RADIUS_M } from '@/lib/geo/zones'
 import { DECOY_COIN_PENALTY } from '@/lib/gameConstants'
 import { getSeedLandmarkByRef } from '@/lib/landmarks'
@@ -48,11 +49,31 @@ interface UseGameToastsParams {
    * (playtest items F18–F20).
    */
   ready: boolean
+  /** Channel-only queues already exclude recovered history. */
+  liveOnly?: boolean
   t: (key: string, tokens?: Record<string, string | number>) => string
 }
 
 function landmarkName(ref: string): string {
   return getSeedLandmarkByRef(ref)?.name ?? ref
+}
+
+// Moving between overlapping defense circles is still one incursion. Across
+// disconnected groups, an exit is certain even if GPS missed the gap.
+function zoneGroups(landmarks: Landmark[]) {
+  const groups = new Map<string, string>()
+  for (const start of landmarks) {
+    if (groups.has(start.ref)) continue
+    const group = new Set([start])
+    for (const current of group) {
+      for (const candidate of landmarks) {
+        if (haversineMeters(current, candidate) <= 2 * DEFENSE_ZONE_RADIUS_M) group.add(candidate)
+      }
+    }
+    const id = Array.from(group, (lm) => lm.ref).sort()[0]
+    for (const lm of group) groups.set(lm.ref, id)
+  }
+  return groups
 }
 
 export function useGameToasts({
@@ -63,6 +84,7 @@ export function useGameToasts({
   presence,
   myTeamLandmarks,
   ready,
+  liveOnly = false,
   t,
 }: UseGameToastsParams): {
   toasts: GameToast[]
@@ -96,7 +118,7 @@ export function useGameToasts({
   // Seed once the snapshot has loaded (ready), capturing every event known at
   // that moment as history. Only events that arrive AFTER seeding get toasted.
   const processedRef = useRef<Set<string>>(new Set())
-  const seededRef = useRef(false)
+  const seededRef = useRef(liveOnly)
   useEffect(() => {
     if (!ready) return
     if (!seededRef.current) {
@@ -202,12 +224,14 @@ export function useGameToasts({
   // --- enemy-proximity ping --------------------------------------------------
   // Fire once when an enemy enters any of my defense zones; reset on exit so a
   // re-entry pings again.
-  const enemiesInZoneRef = useRef<Set<string>>(new Set())
+  const groups = useMemo(() => zoneGroups(myTeamLandmarks), [myTeamLandmarks])
+  const enemiesInZoneRef = useRef(new Map<string, string>())
   useEffect(() => {
-    if (!myTeamId || myTeamLandmarks.length === 0) return
-    const stillInside = new Set<string>()
+    if (!ready || !myTeamId || myTeamLandmarks.length === 0) return
+    // Absence alone isn't an exit. Remember only group IDs, not positions.
+    const inside = enemiesInZoneRef.current
     for (const entry of Object.values(presence)) {
-      if (!entry || entry.team_id === myTeamId) continue
+      if (!entry || entry.team_id === myTeamId || !isPositionFresh(entry.updated_at, Date.now())) continue
       let nearestRef: string | null = null
       let nearestDist = Infinity
       for (const lm of myTeamLandmarks) {
@@ -221,18 +245,18 @@ export function useGameToasts({
         }
       }
       if (nearestRef != null && nearestDist <= DEFENSE_ZONE_RADIUS_M) {
-        stillInside.add(entry.player_id)
-        if (!enemiesInZoneRef.current.has(entry.player_id)) {
+        const group = groups.get(nearestRef)
+        if (group && inside.get(entry.player_id) !== group) {
+          inside.set(entry.player_id, group)
           pushRef.current(
             t('toast.enemy_near', { name: landmarkName(nearestRef) }),
             'warn',
           )
         }
-      }
+      } else inside.delete(entry.player_id)
     }
-    enemiesInZoneRef.current = stillInside
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presence, myTeamId, myTeamLandmarks])
+  }, [ready, presence, myTeamId, myTeamLandmarks, groups])
 
   function dismiss(id: string) {
     const timer = timersRef.current.get(id)

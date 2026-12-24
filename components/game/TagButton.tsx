@@ -1,8 +1,8 @@
 'use client'
 
-// Tag button (rulebook §6). The live HUD mounts it only when a legal target is
-// present, so it becomes a large reflex action without permanently covering
-// the map. On tap it POSTs the presence-derived targets to /api/games/[id]/tag;
+// Tag button (rulebook §6). Keep the result mounted when a player update
+// removes the last target before the server replies. On tap it POSTs the
+// presence-derived targets to /api/games/[id]/tag;
 // the server revalidates every coordinate.
 
 import { useState } from 'react'
@@ -26,6 +26,7 @@ interface TagButtonProps {
   /** When set (e.g. Full Stop curse active), the button is forced off and this
    *  label is shown as the reason. */
   lockedLabel?: string | null
+  showControl?: boolean
   onTagSuccess?: (result: TagResponse) => void
 }
 
@@ -89,6 +90,7 @@ export function TagButton({
   myGpsPos,
   meState,
   lockedLabel,
+  showControl = true,
   onTagSuccess,
 }: TagButtonProps) {
   const t = useT()
@@ -98,7 +100,7 @@ export function TagButton({
 
   const locked = Boolean(lockedLabel)
   const { targets, reason } = meState
-  const enabled = meState.enabled && !locked
+  const enabled = showControl && meState.enabled && !locked
   const targetCount = targets.length
   const reasonKey = reasonLabelKey(reason)
   const landed = lastResult?.tagged_player_ids.length ?? 0
@@ -134,72 +136,97 @@ export function TagButton({
   }
 
   return (
-    <div className="pointer-events-none flex w-full max-w-sm flex-col items-center gap-1.5">
-      <button
-        type="button"
-        onClick={handleTap}
-        disabled={!enabled || busy}
-        className={cn(
-          // Base
-          'pointer-events-auto w-full rounded-2xl px-6 py-4 text-base font-semibold uppercase tracking-wider shadow-lg transition focus:outline-none',
-          enabled
-            ? 'animate-pulse bg-red-600 text-white shadow-red-900/40 hover:bg-red-500 focus-visible:ring-2 focus-visible:ring-red-300'
-            : 'cursor-not-allowed bg-neutral-800 text-neutral-500 shadow-none',
-          busy && 'opacity-75',
-        )}
-        aria-label={
-          enabled
-            ? t(targetCount === 1 ? 'tag.aria_enabled_one' : 'tag.aria_enabled_many', {
-                n: targetCount,
-                m: TAG_RADIUS_M,
-              })
-            : t('tag.aria_disabled')
-        }
-      >
-        {enabled
-          ? t('tag.button_enabled', { n: targetCount, m: TAG_RADIUS_M })
-          : t('tag.button_disabled')}
-      </button>
-      {!enabled && (
-        <p className="rounded bg-neutral-950/80 px-2 py-0.5 text-[11px] text-neutral-400">
-          {locked ? lockedLabel : reasonKey ? t(reasonKey) : ''}
-        </p>
+    <div
+      className={cn(
+        'flex w-full max-w-sm flex-col items-center gap-1',
+        (showControl || lastResult || error) && 'py-1',
       )}
-      {lastResult && (
-        <div
+    >
+      {showControl && (
+        <button
+          type="button"
+          onClick={handleTap}
+          disabled={!enabled || busy}
           className={cn(
-            'rounded px-2 py-0.5 text-[11px]',
-            landed > 0 ? 'bg-emerald-950/80 text-emerald-200' : 'bg-amber-950/80 text-amber-100',
+            // Base
+            'min-h-16 w-full shrink-0 rounded-2xl px-3 py-2 text-base font-bold uppercase shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
+            enabled
+              ? 'bg-red-900 text-white hover:bg-red-950'
+              : 'cursor-not-allowed bg-neutral-800 text-neutral-200 shadow-none',
           )}
+          aria-busy={busy}
+          aria-label={
+            enabled
+              ? t(targetCount === 1 ? 'tag.aria_enabled_one' : 'tag.aria_enabled_many', {
+                  n: targetCount,
+                  m: TAG_RADIUS_M,
+                })
+              : t('tag.aria_disabled')
+          }
         >
-          <p>
-            {landed === 0
-              ? t('tag.result_none')
-              : t(landed === 1 ? 'tag.result_tagged_one' : 'tag.result_tagged_many', { n: landed })}
-            {lastResult.rejected.length > 0
-              ? ` ${t('tag.result_rejected_count', { n: lastResult.rejected.length })}`
-              : ''}
-            {/* 0058: say what the tag actually cost them. The fine is clamped at
+          {enabled ? t('tag.button_enabled', { n: targetCount, m: TAG_RADIUS_M }) : t('tag.button_disabled')}
+        </button>
+      )}
+      <div
+        className={cn(
+          'flex w-full items-center justify-center gap-1',
+          !((showControl && !enabled) || lastResult || error) && 'sr-only',
+        )}
+      >
+        <div
+          role="status"
+          className="min-w-0 max-h-[max(3rem,12dvh)] overflow-y-auto overscroll-contain text-center text-xs"
+        >
+          {showControl && !enabled && (
+            <p className="rounded bg-neutral-950 px-2 py-0.5 text-neutral-200">
+              {locked ? lockedLabel : reasonKey ? t(reasonKey) : ''}
+            </p>
+          )}
+          {lastResult && (
+            <div
+              className={cn(
+                'rounded px-2 py-0.5',
+                landed > 0 ? 'bg-emerald-950/80 text-emerald-200' : 'bg-amber-950/80 text-amber-100',
+              )}
+            >
+              <p>
+                {landed === 0
+                  ? t('tag.result_none')
+                  : t(landed === 1 ? 'tag.result_tagged_one' : 'tag.result_tagged_many', { n: landed })}
+                {lastResult.rejected.length > 0
+                  ? ` ${t('tag.result_rejected_count', { n: lastResult.rejected.length })}`
+                  : ''}
+                {/* 0058: say what the tag actually cost them. The fine is clamped at
                 the raiding team's balance, so 0 means they had nothing left to
                 take — worth stating rather than implying the tag did nothing. */}
-            {landed > 0
-              ? ` ${
-                  lastResult.coins_drained > 0
-                    ? t('tag.result_fined', { c: lastResult.coins_drained })
-                    : t('tag.result_fined_broke')
-                }`
-              : ''}
-          </p>
-          {/* P12: name the cause. Without this, an aborted batch rendered as a
+                {landed > 0
+                  ? ` ${
+                      lastResult.coins_drained > 0
+                        ? t('tag.result_fined', { c: lastResult.coins_drained })
+                        : t('tag.result_fined_broke')
+                    }`
+                  : ''}
+              </p>
+              {/* P12: name the cause. Without this, an aborted batch rendered as a
               bare "No tags landed." with no explanation at all. */}
-          {rejectionMessage && <p className="mt-0.5">{rejectionMessage}</p>}
+              {rejectionMessage && <p className="mt-0.5">{rejectionMessage}</p>}
+            </div>
+          )}
+          {error && <p className="rounded bg-red-950 px-2 py-0.5 text-red-100">{t('tag.action_error')}</p>}
         </div>
-      )}
-      {error && (
-        <p className="rounded bg-red-950/80 px-2 py-0.5 text-[11px] text-red-200">
-          {t('tag.action_error')}
-        </p>
-      )}
+        {(lastResult || error) && (
+          <button
+            type="button"
+            className="min-h-12 shrink-0 px-2 text-sm text-white underline"
+            onClick={() => {
+              setLastResult(null)
+              setError(null)
+            }}
+          >
+            {t('common.dismiss')}
+          </button>
+        )}
+      </div>
     </div>
   )
 }

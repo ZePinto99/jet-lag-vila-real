@@ -11,7 +11,7 @@ import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher'
 import { useI18n, useT } from '@/lib/i18n/context'
 import { localizeCatalogField } from '@/lib/i18n/gameCatalog'
 import type { Locale } from '@/lib/i18n/messages'
-import { apiGet, apiPost } from '@/lib/api'
+import { apiPost } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { DEFAULT_DURATION_MIN, PROTECTION_WINDOW_MS } from '@/lib/gameConstants'
 import { getDeviceId } from '@/lib/device'
@@ -58,6 +58,7 @@ import { TagButton } from '@/components/game/TagButton'
 import { HostRespawnOverride } from '@/components/game/HostRespawnOverride'
 import { RespawnBanner } from '@/components/game/RespawnBanner'
 import { FlagAttemptButton } from '@/components/game/FlagAttemptButton'
+import { gpsHealth, LiveHealth } from '@/components/game/LiveHealth'
 import { FlagCarrierBanner } from '@/components/game/FlagCarrierBanner'
 import { FlagFoundBanner } from '@/components/game/FlagFoundBanner'
 import { GameOverOverlay } from '@/components/game/GameOverOverlay'
@@ -82,7 +83,6 @@ import type {
   Game,
   GameEvent,
   GpsPosition,
-  LiveStateResponse,
   Player,
   Team,
 } from '@/lib/types'
@@ -120,7 +120,6 @@ export function Live() {
   const myGps = useGameStore((s) => s.myGps)
   const presence = useGameStore((s) => s.presence)
 
-  const setLiveSnapshot = useGameStore((s) => s.setLiveSnapshot)
   const setGame = useGameStore((s) => s.setGame)
   const upsertTeam = useGameStore((s) => s.upsertTeam)
   const upsertPlayer = useGameStore((s) => s.upsertPlayer)
@@ -130,8 +129,6 @@ export function Live() {
   const setPresenceInStore = useGameStore((s) => s.setPresence)
 
   const [tab, setTab] = useState<Tab>('map')
-  const [snapshotLoading, setSnapshotLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [gpsEnabled, setGpsEnabled] = useState(false)
   const [flagAttemptPanelOpen, setFlagAttemptPanelOpen] = useState(false)
   const [now, setNow] = useState<number>(() => Date.now())
@@ -160,46 +157,18 @@ export function Live() {
     return () => window.clearInterval(id)
   }, [])
 
-  // Fetch the live snapshot on mount / game id change.
-  useEffect(() => {
-    if (!game?.id) return
-    let cancelled = false
-    setSnapshotLoading(true)
-    setLoadError(null)
-    ;(async () => {
-      try {
-        const deviceId = getDeviceId()
-        const data = await apiGet<LiveStateResponse>(
-          `/api/games/${game.id}/live-state?device_id=${encodeURIComponent(deviceId)}`,
-        )
-        if (cancelled) return
-        setLiveSnapshot(data)
-      } catch (err) {
-        if (cancelled) return
-        setLoadError(err instanceof Error ? err.message : 'unknown_error')
-      } finally {
-        if (!cancelled) setSnapshotLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [game?.id, setLiveSnapshot])
-
   // GPS — only after the user opts in.
   const gps = useGPS(gpsEnabled)
   useEffect(() => {
-    if (!gpsEnabled) {
-      setMyGps(null)
-      return
-    }
-    if (!gps.position) return
-    setMyGps(gps.position)
+    setMyGps(gpsEnabled ? gps.position : null)
   }, [gpsEnabled, gps.position, setMyGps])
 
   // Realtime subscriptions (events + team/game/cards updates).
   const myTeamId = me?.team_id ?? null
-  useLiveGameRealtime(game?.id ?? null, myTeamId)
+  const { phase, connection, refresh, notifications } = useLiveGameRealtime(game?.id ?? null, myTeamId)
+  useEffect(() => {
+    if (game?.id) refresh()
+  }, [game?.id, refresh])
 
   // In-game chat (G22) — ephemeral broadcast, global + per-team channels.
   const chat = useChat(
@@ -212,11 +181,6 @@ export function Live() {
   useEffect(() => {
     if (tab === 'chat') setChatSeen(chat.messages.length)
   }, [tab, chat.messages.length])
-  useEffect(() => {
-    if ((!gpsEnabled || tab !== 'map') && flagAttemptPanelOpen) {
-      setFlagAttemptPanelOpen(false)
-    }
-  }, [gpsEnabled, tab, flagAttemptPanelOpen])
   const chatUnread = tab === 'chat' ? 0 : Math.max(0, chat.messages.length - chatSeen)
 
   // Web Push (lock-screen alerts). First-time permission is initiated by the
@@ -266,6 +230,10 @@ export function Live() {
       return next
     })
   }, [myGps, now])
+  // Keep the original action gate, including play-area accuracy hysteresis.
+  const gpsReady = gpsEnabled && !gps.error && !!myGps &&
+    isPositionFresh(myGps.updated_at, now) && !!playAreaState
+  const health = gpsHealth(gpsEnabled, gps.position, gps.error, now, playAreaState)
   const playAreaReturnTarget = useMemo(
     () =>
       myGps && playAreaState?.status === 'outside'
@@ -273,16 +241,6 @@ export function Live() {
         : null,
     [myGps, playAreaState?.status],
   )
-  const translatedLiveGpsError = gps.error
-    ? t(
-        {
-          gps_permission_denied: 'gps.error_permission_denied',
-          gps_unavailable: 'gps.error_unavailable',
-          gps_timeout: 'gps.error_timeout',
-          gps_unsupported: 'gps.error_unsupported',
-        }[gps.error] ?? 'gps.error_generic',
-      )
-    : null
 
   // A short alert cue the moment camping locks the Tag button.
   const prevCampingRef = useRef(camping.status)
@@ -301,6 +259,7 @@ export function Live() {
     myTeamLandmarks,
     enemyTeamLandmarks: enemyLandmarks,
     presence,
+    players,
     respawning: me?.respawning ?? false,
     campingLocked: camping.campingLocked,
     nowMs: now,
@@ -353,7 +312,7 @@ export function Live() {
   })
 
   // Presence broadcast for my GPS.
-  const { presence: presenceFromHook } = usePresence(
+  const { presence: presenceFromHook, connected: positionsConnected } = usePresence(
     game?.id ?? null,
     me?.id ?? null,
     myTeamId,
@@ -408,23 +367,25 @@ export function Live() {
 
   // In-app discovery toasts (P2-5): attempt start/resolve + enemy-proximity.
   const { toasts, dismiss: dismissToast } = useGameToasts({
-    events,
+    events: notifications,
+    liveOnly: true,
     myTeamId,
     myPlayerId: me?.id ?? null,
     players,
     presence,
     myTeamLandmarks,
-    ready: !snapshotLoading,
+    ready: phase === 'ready',
     t,
   })
 
   // Animated "big moment" popups (capture / tag / trap) — sit above the toasts.
   const { moment, dismiss: dismissMoment } = useGameMoments({
-    events,
+    events: notifications,
+    liveOnly: true,
     myTeamId,
     myPlayerId: me?.id ?? null,
     players,
-    ready: !snapshotLoading,
+    ready: phase === 'ready',
     t,
   })
 
@@ -520,6 +481,10 @@ export function Live() {
     setSettingsOpen(false)
   }, [])
 
+  useEffect(() => {
+    if (game?.status === 'finished') useGameStore.getState().setFlagDraft(null)
+  }, [game?.status])
+
   if (!game || !me) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-neutral-950 text-sm text-neutral-400">
@@ -528,7 +493,7 @@ export function Live() {
     )
   }
 
-  if (snapshotLoading) {
+  if (phase === 'loading') {
     return (
       <main className="flex min-h-screen items-center justify-center bg-neutral-950 text-sm text-neutral-400">
         {t('live.loading_live')}
@@ -536,17 +501,33 @@ export function Live() {
     )
   }
 
-  if (loadError || !myTeam || !enemyTeam) {
+  if (phase === 'error' || !myTeam || !enemyTeam) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 px-6 py-16 text-center">
         <h1 className="text-2xl font-semibold">{t('live.title')}</h1>
-        <div className="rounded-md border border-red-900 bg-red-950/50 px-4 py-3 text-sm text-red-200">
-          {t('live.load_error')}
+        <div role="alert" className="rounded-md border border-red-900 bg-red-950/50 px-4 py-3 text-sm text-red-200">
+          {connection === 'offline' ? t('recovery.offline') : t('live.load_error')}
         </div>
+        <button type="button" className="rounded-lg bg-neutral-800 px-5 py-3" onClick={refresh}>
+          {t('recovery.retry')}
+        </button>
         <p className="text-xs text-neutral-500">
           {t('common.game')} {game.code}
         </p>
       </main>
+    )
+  }
+
+  if (game.status === 'finished') {
+    return (
+      <GameOverOverlay
+        gameId={game.id}
+        events={events}
+        teams={teams}
+        players={players}
+        myTeamId={myTeam.id}
+        onViewTimeline={() => setTab('status')}
+      />
     )
   }
 
@@ -556,7 +537,6 @@ export function Live() {
   const iAmFlagCarrier = Boolean(flagCarrier && flagCarrier.id === me.id)
   const isFlagFound = game.status === 'flag_found'
   const weatherConfirmationNeeded = weatherProposalNeedsConfirmation(game, myTeam.id, now)
-  const isGameOver = game.status === 'finished'
 
   // 30-min flag-attempt protection window: lock the Attempt button and show a
   // header countdown while the window is open.
@@ -568,7 +548,7 @@ export function Live() {
       : null
 
   return (
-    <main className="relative flex h-dvh min-h-0 flex-col overflow-hidden bg-neutral-950 text-neutral-100">
+    <main className="relative flex h-dvh min-h-0 flex-col overflow-y-auto bg-neutral-950 text-neutral-100">
       {/* Header */}
       <header className="flex items-center justify-between gap-3 border-b border-neutral-800 bg-neutral-950/95 px-4 py-2 backdrop-blur">
         <div className="flex items-baseline gap-3">
@@ -580,9 +560,7 @@ export function Live() {
           </span>
         </div>
         <div className="flex items-center gap-3 text-xs text-neutral-400">
-          <span
-            className={cn('tabular-nums', myTeam.coins < 0 && 'font-semibold text-red-300')}
-          >
+          <span className={cn('tabular-nums', myTeam.coins < 0 && 'font-semibold text-red-300')}>
             {myTeam.coins} {t('common.coins')}
           </span>
           <Countdown endsAtMs={endsAtMs} nowMs={clockNowMs} />
@@ -597,6 +575,15 @@ export function Live() {
           </button>
         </div>
       </header>
+
+      <LiveHealth
+        health={health}
+        position={gps.position}
+        connection={connection}
+        positionsConnected={positionsConnected}
+        retryGps={gps.retry}
+        refresh={refresh}
+      />
 
       {settingsOpen && (
         <LiveSettingsMenu
@@ -613,6 +600,7 @@ export function Live() {
           onToggleGps={toggleGps}
           gpsPosition={gps.position}
           gpsError={gps.error}
+          gpsUsable={health === 'fresh'}
           intelFilterEnabled={intelFilterEnabled}
           narrowedCount={narrowedOutRefs?.size ?? 0}
           onToggleIntelFilter={() => setIntelFilterEnabled((value) => !value)}
@@ -621,86 +609,104 @@ export function Live() {
         />
       )}
 
-      {/* A pending vote is gameplay state, not a hidden preference. Keep the
+      {/* Bound the combined banner stack, leaving room for Tag and navigation. */}
+      <div className="min-h-0 max-h-[28dvh] overflow-y-auto overscroll-contain">
+        {/* A pending vote is gameplay state, not a hidden preference. Keep the
           request action in Settings, but surface the other team's live vote
           prominently so it can actually be confirmed before it expires. */}
-      {weatherConfirmationNeeded && !settingsOpen && (
-        <WeatherPausePanel
-          game={game}
-          myPlayerId={me.id}
-          myTeam={myTeam}
-          nowMs={now}
-          onGameUpdate={setGame}
-        />
-      )}
+        {weatherConfirmationNeeded && !settingsOpen && (
+          <WeatherPausePanel
+            game={game}
+            myPlayerId={me.id}
+            myTeam={myTeam}
+            nowMs={now}
+            onGameUpdate={setGame}
+          />
+        )}
 
-      {weatherPaused && (
-        <div className="border-b border-sky-700 bg-sky-950/80 px-4 py-2 text-center text-xs font-semibold text-sky-100">
-          {t('weather.paused_title')}
-        </div>
-      )}
+        {weatherPaused && (
+          <div className="border-b border-sky-700 bg-sky-950/80 px-4 py-2 text-center text-xs font-semibold text-sky-100">
+            {t('weather.paused_title')}
+          </div>
+        )}
 
-      {/* Banners — flag carrier banner takes priority over the generic
+        {/* Banners — flag carrier banner takes priority over the generic
           "flag found" banner so the carrier always sees their own
           run-home UI. */}
-      {isFlagFound && iAmFlagCarrier && (
-        <FlagCarrierBanner
+        {isFlagFound && iAmFlagCarrier && (
+          <FlagCarrierBanner
+            gameId={game.id}
+            myPlayerId={me.id}
+            myTeam={myTeam}
+            myGps={myGps}
+            lockedLabel={lockedLabel}
+          />
+        )}
+        {isFlagFound && !iAmFlagCarrier && flagCarrier && (
+          <FlagFoundBanner carrier={flagCarrier} carrierTeam={flagCarrierTeam} myTeam={myTeam} />
+        )}
+
+        {/* Cinematic chase HUD — live distance-to-home + nearest hunter for both
+          teams during the run-home phase. */}
+        {isFlagFound && flagCarrier && (
+          <ChaseHud status={chaseStatus} iAmOnCarrierTeam={iAmOnCarrierTeam} t={t} />
+        )}
+
+        {/* Flag-attempt protection window countdown (first 30 min). */}
+        {withinProtection && (
+          <div className="border-b border-sky-800/60 bg-sky-950/40 px-4 py-1.5 text-center text-[11px] font-medium text-sky-200">
+            🔒 {t('attempt.window_header', { time: mmss(attemptsUnlockAtMs! - clockNowMs) })}
+          </div>
+        )}
+
+        {/* Next +20 time-bonus countdown strip. */}
+        {!withinProtection && (
+          <TimeBonusBanner
+            startedAt={game.started_at}
+            nowMs={clockNowMs}
+            durationMinutes={game.config?.duration_minutes ?? 180}
+            t={t}
+          />
+        )}
+
+        {/* Active curses banner — sits below carrier/flag-found banners so the
+          most game-critical state stays on top, and above the respawn banner. */}
+        <ActiveCursesBanner
+          activeCurses={activeCurses}
+          nowMs={clockNowMs}
+          actionsLocked={actionsLocked}
+          actionsLockedLabel={lockedLabel}
+          byCurseId={curseEnforcement.byCurseId}
           gameId={game.id}
           myPlayerId={me.id}
-          myTeam={myTeam}
+          proofReceipts={myCurseProofs}
+          onProofSubmitted={addCurseProof}
+        />
+
+        {/* Respawn banner — shows above tabs whenever the local player is
+          respawning. Visible from any tab so the player can't miss it. */}
+        <RespawnBanner
+          gameId={game.id}
+          myPlayerId={me.id}
           myGps={myGps}
-          lockedLabel={lockedLabel}
+          respawning={me.respawning}
+          respawnTargetRef={me.respawn_target_ref}
+          respawnArrived={me.respawn_arrived}
+          lockedLabel={respawnLockedLabel}
+          onPlayerUpdate={upsertPlayer}
         />
-      )}
-      {isFlagFound && !iAmFlagCarrier && flagCarrier && (
-        <FlagFoundBanner carrier={flagCarrier} carrierTeam={flagCarrierTeam} myTeam={myTeam} />
-      )}
-
-      {/* Cinematic chase HUD — live distance-to-home + nearest hunter for both
-          teams during the run-home phase. */}
-      {isFlagFound && <ChaseHud status={chaseStatus} iAmOnCarrierTeam={iAmOnCarrierTeam} t={t} />}
-
-      {/* Flag-attempt protection window countdown (first 30 min). */}
-      {withinProtection && !isGameOver && (
-        <div className="border-b border-sky-800/60 bg-sky-950/40 px-4 py-1.5 text-center text-[11px] font-medium text-sky-200">
-          🔒 {t('attempt.window_header', { time: mmss(attemptsUnlockAtMs! - clockNowMs) })}
-        </div>
-      )}
-
-      {/* Next +20 time-bonus countdown strip. */}
-      {!isGameOver && !withinProtection && (
-        <TimeBonusBanner
-          startedAt={game.started_at}
-          nowMs={clockNowMs}
-          durationMinutes={game.config?.duration_minutes ?? 180}
-          t={t}
-        />
-      )}
-
-      {/* Active curses banner — sits below carrier/flag-found banners so the
-          most game-critical state stays on top, and above the respawn banner. */}
-      <ActiveCursesBanner
-        activeCurses={activeCurses}
-        nowMs={clockNowMs}
-        actionsLocked={actionsLocked}
-        actionsLockedLabel={lockedLabel}
-        byCurseId={curseEnforcement.byCurseId}
-        gameId={game.id}
-        myPlayerId={me.id}
-        proofReceipts={myCurseProofs}
-        onProofSubmitted={addCurseProof}
-      />
+      </div>
 
       {/* Camping banner (P8). Both the 90 s warning and the 120 s lock are
           counted server-side, so the countdowns here are correct immediately
           after a reload rather than restarting from zero. It used to live inside
           the map tab only, which meant a defender sitting on the actions or
           status tab got no warning at all and then found Tag dead. */}
-      {!isGameOver && camping.status !== 'idle' && (
+      {camping.status !== 'idle' && (
         <div
           role="alert"
           className={cn(
-            'border-b px-4 py-2 text-xs font-medium',
+            'shrink-0 border-b px-4 py-1 text-xs font-medium',
             camping.status === 'locked'
               ? 'border-red-700 bg-red-900/50 text-red-100'
               : 'border-amber-700 bg-amber-900/40 text-amber-100',
@@ -716,21 +722,13 @@ export function Live() {
         </div>
       )}
 
-      {/* Respawn banner — shows above tabs whenever the local player is
-          respawning. Visible from any tab so the player can't miss it. */}
-      <RespawnBanner
-        gameId={game.id}
-        myPlayerId={me.id}
-        myGps={myGps}
-        respawning={me.respawning}
-        respawnTargetRef={me.respawn_target_ref}
-        respawnArrived={me.respawn_arrived}
-        lockedLabel={respawnLockedLabel}
-        onPlayerUpdate={upsertPlayer}
+      <BoundaryNudge
+        state={gameplayActive ? playAreaState : null}
+        returnTarget={gameplayActive ? playAreaReturnTarget : null}
       />
 
       {/* Tab content */}
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-[min(7rem,20dvh)] flex-1 flex-col overflow-hidden">
         {tab === 'map' && (
           <div className="absolute inset-0">
             <GameMap
@@ -754,62 +752,60 @@ export function Live() {
               boundaryState={playAreaState}
               challenges={challengeMarkers}
             />
-            {/* Context rail: a compact approach/defense cue most of the time,
-                expanding only when a flag attempt is actually usable. Tag is
-                global below because it must work from every tab. */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[1000] flex flex-col items-center gap-2 px-4">
-              {!gpsEnabled ? (
-                <button
-                  type="button"
-                  onClick={toggleGps}
-                  className="pointer-events-auto rounded-full border border-cyan-400/50 bg-neutral-950/95 px-5 py-3 text-sm font-semibold text-cyan-100 shadow-xl backdrop-blur"
-                >
-                  ◎ {t('live.enable_gps')}
-                </button>
-              ) : gps.error ? (
-                <div
-                  role="alert"
-                  className="rounded-full border border-amber-700 bg-neutral-950/90 px-4 py-2 text-xs text-amber-100 shadow-lg backdrop-blur"
-                >
-                  {t('settings.gps_error', {
-                    error: translatedLiveGpsError ?? t('gps.error_generic'),
-                  })}
-                </div>
-              ) : !myGps ? (
-                <div
-                  role="status"
-                  className="rounded-full border border-neutral-700 bg-neutral-950/90 px-4 py-2 text-xs text-neutral-300 shadow-lg backdrop-blur"
-                >
-                  {t('settings.gps_acquiring')}
-                </div>
-              ) : !isPositionFresh(myGps.updated_at, now) || !playAreaState ? (
-                <div
-                  role="status"
-                  className="rounded-full border border-neutral-700 bg-neutral-950/90 px-4 py-2 text-xs text-neutral-300 shadow-lg backdrop-blur"
-                >
-                  {t('settings.gps_updating')}
-                </div>
-              ) : (
-                <>
-                  {flagAttemptPanelOpen || (!tagState.enabled && flagAttemptState.visible) ? (
-                    <FlagAttemptButton
-                      gameId={game.id}
-                      myPlayerId={me.id}
-                      myGpsPos={myGps}
-                      meState={flagAttemptState}
-                      lockedLabel={flagAttemptLockedLabel}
-                      onPanelOpenChange={setFlagAttemptPanelOpen}
-                    />
-                  ) : gameplayActive && !tagState.enabled && tagState.visible ? (
-                    <div className="rounded-full border border-blue-400/30 bg-neutral-950/80 px-3 py-1.5 text-[11px] font-medium text-blue-100 shadow-md backdrop-blur">
-                      ◉ {t('tag.zone_ready')}
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </div>
           </div>
         )}
+
+        {/* Keep the draft (including its native file input) alive across tabs,
+            camera returns, GPS errors and changes to the nearest landmark. */}
+        <div
+          className={cn(
+            'z-[1000] flex max-h-full shrink-0 flex-col items-center overflow-y-auto px-4',
+            tab === 'map' ? 'pointer-events-none absolute inset-x-0 bottom-0' : 'order-last max-h-[40%]',
+          )}
+        >
+          {tab === 'map' && !gpsEnabled && (
+            <button
+              type="button"
+              onClick={toggleGps}
+              className="pointer-events-auto rounded-full border border-cyan-400/50 bg-neutral-950/95 px-5 py-3 text-sm font-semibold text-cyan-100 shadow-xl backdrop-blur"
+            >
+              ◎ {t('live.enable_gps')}
+            </button>
+          )}
+          <FlagAttemptButton
+            key={`${game.id}:${me.id}`}
+            gameId={game.id}
+            myPlayerId={me.id}
+            myGpsPos={myGps}
+            meState={flagAttemptState}
+            discoveredEnemyKinds={discoveredEnemyKinds}
+            lockedLabel={flagAttemptLockedLabel}
+            showControl={
+              tab === 'map' &&
+              (flagAttemptPanelOpen || (gpsReady && !tagState.enabled && flagAttemptState.visible))
+            }
+            gpsReady={gpsReady}
+            offline={connection === 'offline'}
+            events={events}
+            refresh={refresh}
+            onPanelOpenChange={setFlagAttemptPanelOpen}
+          />
+          {tab === 'map' &&
+            gpsReady &&
+            positionsConnected &&
+            connection === 'online' &&
+            !actionsLocked &&
+            !camping.campingLocked &&
+            !flagAttemptPanelOpen &&
+            !flagAttemptState.visible &&
+            gameplayActive &&
+            !tagState.enabled &&
+            tagState.visible && (
+              <div className="rounded-full border border-blue-400/30 bg-neutral-950/80 px-3 py-1.5 text-[11px] font-medium text-blue-100 shadow-md backdrop-blur">
+                ◉ {t('tag.zone_ready')}
+              </div>
+            )}
+        </div>
 
         {tab === 'actions' && (
           <ActionsTab
@@ -863,68 +859,57 @@ export function Live() {
             lockedReason={lockedLabel}
           />
         )}
+
+        {/* Contain fixed overlays inside the tab, clear of GPS recovery,
+            the reflex action and bottom navigation even on a short screen. */}
+        <div className="pointer-events-none absolute inset-0 z-[1200] [contain:paint]">
+          <ToastLayer toasts={toasts} onDismiss={dismissToast} />
+          <MomentOverlay moment={moment} onDismiss={dismissMoment} />
+          <WalkingNudge speeding={gameplayActive && speeding} speedKmh={speedKmh} t={t} />
+        </div>
       </div>
 
-      {/* Tag is a reflex action, so when a valid raider is within 5 m it must
+      <footer className="sticky bottom-0 z-[1400] shrink-0">
+        {/* Tag is a reflex action, so when a valid raider is within 5 m it must
           be reachable from Actions, Status and Chat as well as the map. */}
-      {gameplayActive && tagState.enabled && !flagAttemptPanelOpen && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(3.25rem+env(safe-area-inset-bottom))] z-[1100] flex justify-center px-4">
+        <div className="flex shrink-0 justify-center bg-neutral-950 px-4">
           <TagButton
+            key={`${game.id}:${me.id}`}
             gameId={game.id}
             myPlayerId={me.id}
             myGpsPos={myGps}
             meState={tagState}
+            showControl={gameplayActive && tagState.enabled}
             lockedLabel={lockedLabel}
           />
         </div>
-      )}
 
-      {/* Bottom tab bar */}
-      <nav className="grid shrink-0 grid-cols-4 border-t border-neutral-800 bg-neutral-950 pb-[max(env(safe-area-inset-bottom),0px)]">
-        <TabButton label={t('live.tab_map')} active={tab === 'map'} onClick={() => setTab('map')} />
-        <TabButton
-          label={t('live.tab_actions')}
-          active={tab === 'actions'}
-          onClick={() => setTab('actions')}
-        />
-        <TabButton
-          label={t('live.tab_status')}
-          active={tab === 'status'}
-          onClick={() => setTab('status')}
-        />
-        <TabButton
-          label={t('chat.tab')}
-          active={tab === 'chat'}
-          onClick={() => setTab('chat')}
-          badge={chatUnread}
-        />
-      </nav>
-
-      {/* In-app discovery toasts (top-center, foregrounded only). */}
-      <ToastLayer toasts={toasts} onDismiss={dismissToast} />
-
-      <MomentOverlay moment={moment} onDismiss={dismissMoment} />
-
-      {/* Walking-only gentle nudge (top-center, over the map). */}
-      <WalkingNudge speeding={gameplayActive && speeding} speedKmh={speedKmh} t={t} />
-
-      {/* Out-of-bounds warning, just below the walking nudge (RULEBOOK §12.1). */}
-      <BoundaryNudge
-        state={gameplayActive ? playAreaState : null}
-        returnTarget={gameplayActive ? playAreaReturnTarget : null}
-      />
-
-      {/* Game-over screen — fixed/full-screen, sits over everything else. */}
-      {isGameOver && (
-        <GameOverOverlay
-          gameId={game.id}
-          events={events}
-          teams={teams}
-          players={players}
-          myTeamId={myTeam.id}
-          onViewTimeline={() => setTab('status')}
-        />
-      )}
+        {/* Bottom tab bar */}
+        <nav className="grid shrink-0 grid-cols-4 border-t border-neutral-800 bg-neutral-950 pb-[max(env(safe-area-inset-bottom),0px)]">
+          <TabButton
+            label={t('live.tab_map')}
+            active={tab === 'map'}
+            onClick={() => setTab('map')}
+            badge={flagAttemptPanelOpen && tab !== 'map' ? 1 : 0}
+          />
+          <TabButton
+            label={t('live.tab_actions')}
+            active={tab === 'actions'}
+            onClick={() => setTab('actions')}
+          />
+          <TabButton
+            label={t('live.tab_status')}
+            active={tab === 'status'}
+            onClick={() => setTab('status')}
+          />
+          <TabButton
+            label={t('chat.tab')}
+            active={tab === 'chat'}
+            onClick={() => setTab('chat')}
+            badge={chatUnread}
+          />
+        </nav>
+      </footer>
     </main>
   )
 }
@@ -947,6 +932,7 @@ function LiveSettingsMenu({
   onToggleGps,
   gpsPosition,
   gpsError,
+  gpsUsable,
   intelFilterEnabled,
   narrowedCount,
   onToggleIntelFilter,
@@ -966,6 +952,7 @@ function LiveSettingsMenu({
   onToggleGps: () => void
   gpsPosition: GpsPosition | null
   gpsError: string | null
+  gpsUsable: boolean
   intelFilterEnabled: boolean
   narrowedCount: number
   onToggleIntelFilter: () => void
@@ -1000,18 +987,12 @@ function LiveSettingsMenu({
       ? t('settings.gps_error', { error: translatedGpsError ?? t('gps.error_generic') })
       : !gpsPosition
         ? t('settings.gps_acquiring')
-        : isPositionFresh(gpsPosition.updated_at, nowMs) &&
-            getPlayAreaStateForGps(gpsPosition) !== null
+        : gpsUsable
           ? t('settings.gps_accuracy', { m: Math.round(gpsPosition.accuracy) })
           : t('settings.gps_updating')
     : t('live.gps_off')
 
-  const usableGpsPosition =
-    gpsPosition &&
-    isPositionFresh(gpsPosition.updated_at, nowMs) &&
-    getPlayAreaStateForGps(gpsPosition) !== null
-      ? gpsPosition
-      : null
+  const usableGpsPosition = gpsUsable ? gpsPosition : null
 
   return (
     <div

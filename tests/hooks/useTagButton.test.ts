@@ -12,6 +12,23 @@ const enemyLandmark = {
 }
 
 describe('useTagButton', () => {
+  it('removes respawning opponents from a group and disables Tag when all are immune', () => {
+    const { result, rerender } = renderHook((respawning: boolean) => useTagButton({
+      myGps: gps, myPlayerId: 'me', myTeamId: 'west', nowMs: 1000,
+      myTeamLandmarks: [makeLandmark({ lat: gps.lat, lng: gps.lng })],
+      enemyTeamLandmarks: [enemyLandmark],
+      presence: {
+        a: { ...gps, player_id: 'a', team_id: 'east' },
+        b: { ...gps, player_id: 'b', team_id: 'east' },
+      },
+      players: [{ id: 'a', respawning: true }, { id: 'b', respawning }],
+      respawning: false, campingLocked: false,
+    }), { initialProps: false })
+    expect(result.current.targets.map((target) => target.player_id)).toEqual(['b'])
+    rerender(true)
+    expect(result.current).toMatchObject({ enabled: false, targets: [], reason: 'no_enemies_nearby' })
+  })
+
   it('requires GPS before tagging', () => {
     const { result } = renderHook(() =>
       useTagButton({

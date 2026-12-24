@@ -16,8 +16,8 @@ export interface MockRealtimeChannel {
     (type: string, filter: Record<string, unknown>, callback: Callback) => MockRealtimeChannel
   >
   subscribe: jest.MockedFunction<(callback?: (status: string) => void) => MockRealtimeChannel>
-  track: jest.MockedFunction<(payload: unknown) => Promise<void>>
-  untrack: jest.MockedFunction<() => Promise<void>>
+  track: jest.MockedFunction<(payload: unknown) => Promise<string>>
+  untrack: jest.MockedFunction<() => Promise<string>>
   presenceState: jest.MockedFunction<() => PresenceState>
   setPresenceState: (state: PresenceState) => void
   emit: (type: string, payload: unknown) => void
@@ -68,8 +68,8 @@ export function mockRealtimeChannel(name = 'mock-channel'): MockRealtimeChannel 
       callback?.('SUBSCRIBED')
       return channel
     }),
-    track: jest.fn().mockResolvedValue(undefined),
-    untrack: jest.fn().mockResolvedValue(undefined),
+    track: jest.fn().mockResolvedValue('ok'),
+    untrack: jest.fn().mockResolvedValue('ok'),
     presenceState: jest.fn(() => state),
     setPresenceState: (next: PresenceState) => {
       state = next
