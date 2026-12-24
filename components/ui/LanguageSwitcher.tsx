@@ -36,10 +36,10 @@ export function LanguageSwitcher({ className, compact = true }: Props) {
             onClick={() => setLocale(l)}
             title={LOCALE_FULL[l]}
             className={cn(
-              'rounded px-2 py-0.5 text-xs font-semibold tracking-wider transition',
+              'rounded px-2 py-0.5 text-xs font-semibold tracking-wider transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
               active
                 ? 'bg-neutral-100 text-neutral-900'
-                : 'text-neutral-400 hover:text-neutral-100',
+                : 'text-neutral-300 hover:text-neutral-100',
             )}
           >
             {compact ? LOCALE_LABEL[l] : LOCALE_FULL[l]}

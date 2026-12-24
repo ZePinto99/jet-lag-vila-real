@@ -44,6 +44,9 @@ export const MESSAGES: MessageDict = {
     en: 'Enter a 4-letter code to join an existing session',
     pt: 'Introduz um código de 4 letras para entrar numa sessão',
   },
+  'landing.fact_players': { en: '2–8 players', pt: '2–8 jogadores' },
+  'landing.fact_walking': { en: 'On foot', pt: 'Só a pé' },
+  'landing.fact_teams': { en: 'West vs East', pt: 'Oeste vs Este' },
 
   // ---------- common buttons / state ----------
   'common.ready': { en: 'Ready', pt: 'Pronto' },
