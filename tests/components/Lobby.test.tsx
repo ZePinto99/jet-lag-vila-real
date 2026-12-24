@@ -60,6 +60,7 @@ describe('Lobby', () => {
       'Mark yourself not ready before switching teams.',
     )
     expect(screen.getByText('Opponent').closest('li')).toHaveTextContent('Not ready')
+    expect(screen.getByRole('button', { name: 'Copy join link' })).toBeInTheDocument()
   })
 
   it('explains unequal teams in Portuguese', () => {

@@ -171,6 +171,7 @@ A self-serve referee PWA for a walking-only Capture the Flag game played in Vila
 5. **Flag kind is hidden by RLS** — the enemy team cannot read `landmarks.kind`. Server reads with service role key when adjudicating a flag attempt.
 6. **Captain role is removed** — every player buys intel and casts curses. The `players.role` column in migration 0001 still contains `captain` — fix in 0002.
 7. **No separate backend** — everything is Next.js API routes + Supabase. No separate Node server, no WebSocket server.
+8. **Durable gameplay state is never derived solely from the 50-event `recent_events` window** — state that must survive reconnects (e.g. unresolved challenge reviews and team `flag_attempt` discoveries) is backfilled explicitly in `/live-state` and added to `useLiveGameRealtime`'s `history` set so recovered rows never replay notifications.
 
 ---
 
@@ -244,6 +245,8 @@ See `ARCHITECTURE.md §9` for the full ordered backlog. Headline:
 - Challenge/curse/intel refs: string IDs from respective JSON files.
 - Distances always in metres.
 - Timestamps always `timestamptz` / JS `Date.now()` (ms since epoch) in presence payloads.
+- **Git commits (this repo only):** Use your **personal** GitHub identity on every commit (author/committer aligned with `ZePinto99/jet-lag-vila-real`). Do **not** create commits with a Sportsbet GitHub user or `@sportsbet.com.au` email. Before `git commit`, read `user.name` and `user.email` with `git config --get` (never change git config); if either looks corporate or Sportsbet, stop and ask the user to fix local or repo-scoped identity, then retry.
+- Live action feedback & live regions: keep `role="status"` / `aria-live="polite"` regions (and controls that display in-flight adjudication results such as `TagButton` and `FlagAttemptButton`) mounted and toggle visibility via props or `sr-only`, never by unmounting on eligibility loss or mounting an already-populated live region.
 
 ---
 

@@ -2,7 +2,7 @@
 
 A walking-only Capture the Flag game inspired by Jet Lag: The Game, set in Vila Real, Portugal. Players hunt for an enemy flag hidden among decoy landmarks while managing coins, curses, and intel through a self-serve referee app.
 
-> **Status:** Draft. Numbers and lists are starting points to tune in playtest.
+> **Status:** Beta — ready for small-group playtests in Vila Real. Numbers may still be tuned from field feedback; engine rules are scenario-tested (`SIM_EVALUATION.md`).
 > **Local verification needed:** landmark names, walking times, and challenge details rely on general Vila Real knowledge and should be confirmed on the ground before play.
 
 ---

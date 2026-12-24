@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/Button'
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher'
 import { ConfirmActionModal } from '@/components/game/ConfirmActionModal'
+import { LobbyInvitePanel } from '@/components/game/LobbyInvitePanel'
 import { useT } from '@/lib/i18n/context'
 import { apiPost } from '@/lib/api'
 import { getDeviceId } from '@/lib/device'
@@ -276,6 +277,8 @@ export function Lobby({ initial, code }: LobbyProps) {
         </div>
         <p className="text-sm text-neutral-400">{t('lobby.share_hint')}</p>
       </header>
+
+      <LobbyInvitePanel gameCode={game.code ?? code} />
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TeamColumn

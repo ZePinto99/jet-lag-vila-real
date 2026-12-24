@@ -131,6 +131,22 @@ export const MESSAGES: MessageDict = {
     en: 'Share the code with the other players. Game starts when everyone is ready.',
     pt: 'Partilha o código com os outros jogadores. O jogo começa quando todos estiverem prontos.',
   },
+  'lobby.invite_heading': { en: 'Invite links', pt: 'Links de convite' },
+  'lobby.invite_body': {
+    en: 'Copy a join link (code filled in) or an observer link for spectators. Everyone needs GPS permission before start.',
+    pt: 'Copia o link para entrar (com código) ou o link de espetador. Todos precisam de permissão de localização antes de começar.',
+  },
+  'lobby.invite_copy_join': { en: 'Copy join link', pt: 'Copiar link de entrada' },
+  'lobby.invite_copy_observer': { en: 'Copy observer link', pt: 'Copiar link de espetador' },
+  'lobby.invite_copied': { en: 'Copied!', pt: 'Copiado!' },
+  'lobby.invite_copy_failed': {
+    en: 'Could not copy — select the code and share it manually.',
+    pt: 'Não foi possível copiar — partilha o código manualmente.',
+  },
+  'lobby.invite_guide_link': {
+    en: 'Phone setup & host tips (in How to play)',
+    pt: 'Preparar o telemóvel e dicas para o anfitrião (em Como se joga)',
+  },
   'lobby.team_west_full': {
     en: 'Team West (Vila Velha)',
     pt: 'Equipa Oeste (Vila Velha)',
@@ -1478,6 +1494,25 @@ export const MESSAGES: MessageDict = {
   'guide.sixty.stat_teams': { en: '2 × 1–4', pt: '2 × 1–4' },
   'guide.sixty.stat_teams_label': { en: 'players', pt: 'jogadores' },
 
+  'guide.prep.nav': { en: 'Before play', pt: 'Antes de jogar' },
+  'guide.prep.heading': { en: 'Phone setup (read this once)', pt: 'Preparar o telemóvel (lê isto uma vez)' },
+  'guide.prep.gps': {
+    en: 'Allow location while you play. Without GPS the app cannot run Tag, flag photos, or challenges.',
+    pt: 'Autoriza a localização enquanto jogas. Sem GPS a app não consegue capturas, fotografias à bandeira nem desafios.',
+  },
+  'guide.prep.open_app': {
+    en: 'Keep the app open while you defend. Camping timers count on the server, but warnings only show on an open app.',
+    pt: 'Mantém a app aberta quando defendes. Os temporizadores de acampamento contam no servidor, mas os avisos só aparecem com a app aberta.',
+  },
+  'guide.prep.pwa': {
+    en: 'Optional: add this site to your home screen so it stays one tap away and reloads less often.',
+    pt: 'Opcional: adiciona o site ao ecrã inicial para abrir com um toque e recarregar menos.',
+  },
+  'guide.prep.host': {
+    en: 'Hosting a group? See PLAYTEST_HOST.md in the project repo for a printable host checklist (links, observer mode, stuck respawn).',
+    pt: 'A organizar um grupo? Vê PLAYTEST_HOST.md no repositório do projeto — checklist para o anfitrião (links, modo espetador, reaparecimentos presos).',
+  },
+
   // -- 2. where you play --
   'guide.where.nav': { en: 'The map', pt: 'O mapa' },
   'guide.where.heading': { en: 'Where you play', pt: 'Onde se joga' },
@@ -1780,6 +1815,10 @@ export const MESSAGES: MessageDict = {
   'guide.mistakes.radar': {
     en: 'Thinking the enemy radar is broken. It pulses on and off on purpose, and only ever shows enemies standing inside your own defense zones.',
     pt: 'Achar que o radar dos adversários está avariado. Ele pisca de propósito e só mostra adversários que estejam dentro das tuas zonas de defesa.',
+  },
+  'guide.mistakes.overlap': {
+    en: 'Assuming nobody can tag in overlapping zones. Within {n} m of one of your candidate pins, an enemy counts as a raider even if their own zone overlaps there — you still have to close in to tag.',
+    pt: 'Achar que ninguém pode capturar em zonas sobrepostas. A {n} m de um dos teus marcos, um adversário conta como invasor mesmo que a zona dele se sobreponha — tens de te aproximar para capturar.',
   },
 
   // -- 10. endgame --

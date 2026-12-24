@@ -166,7 +166,8 @@ All routes are Next.js Route Handlers (`app/api/...`). All mutations follow the 
 
 ```
 POST /api/games                          create a new game, return game code
-POST /api/games/[id]/join                join with display_name + device_id, return player record
+GET  /api/games/active                   ongoing matches this device is enrolled in (sorted by phase urgency)
+POST /api/games/[id]/join                join with display_name + device_id (already-enrolled device_id rejoins idempotently in any phase)
 POST /api/games/[id]/switch-team         switch lobby team (maximum 4 players)
 POST /api/games/[id]/start               host starts only with equal 1–4-player teams
 POST /api/games/[id]/ready               team signals setup complete; game starts when both ready
@@ -561,7 +562,7 @@ Remaining deployment/field work is operational rather than a missing game flow:
 
 ## 10. Infrastructure
 
-- **Hosting:** Vercel (free tier, hobby plan covers this scale)
+- **Hosting:** Vercel (free tier, hobby plan covers this scale). Commits pushed to `main` trigger automatic Vercel production deploys; hosted Supabase migrations (`supabase db push`) are only required when files under `supabase/migrations/` change.
 - **DB / Realtime / Storage / Auth:** Supabase free tier (500 MB DB, 1 GB Storage, 200 concurrent Realtime connections — more than enough for 8 players)
 - **DNS / HTTPS:** Vercel default domain; custom domain optional
 - **Curse expiry:** the client poll is sufficient while a game has an active browser; use a production scheduler if expiry must continue with all clients offline.

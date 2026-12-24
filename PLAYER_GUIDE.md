@@ -6,6 +6,9 @@
 > this sheet — diagrams for the defense zones, the tag radius and the camping
 > rule, plus the mistakes that lose games. This page is the at-a-glance card; the
 > app has the walkthrough.
+>
+> **Hosting?** See [`PLAYTEST_HOST.md`](PLAYTEST_HOST.md) for a lobby checklist,
+> observer link, and what to do when GPS or respawn misbehaves.
 
 **Win condition:** Photograph the enemy's **real flag** on the spot. The player who took the photo must reach **their own home base** without being tagged.
 

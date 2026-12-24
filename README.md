@@ -93,4 +93,5 @@ npm audit --omit=dev --audit-level=moderate
 
 - `RULEBOOK.md` — full game rules. The app enforces the responsibilities listed in §12.
 - `PLAYER_GUIDE.md` — short player-facing primer.
+- `PLAYTEST_HOST.md` — checklist for running a small-group session (lobby links, GPS, observer mode).
 - `data/` — seed catalogs (landmarks, challenges, curses, intel) maintained by other agents.

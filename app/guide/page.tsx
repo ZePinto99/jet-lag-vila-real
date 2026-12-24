@@ -118,6 +118,7 @@ export default function GuidePage() {
 
   const sections = [
     { id: 'sixty', label: t('guide.sixty.nav') },
+    { id: 'prep', label: t('guide.prep.nav') },
     { id: 'where', label: t('guide.where.nav') },
     { id: 'roles', label: t('guide.roles.nav') },
     { id: 'tag', label: t('guide.tag.nav') },
@@ -168,6 +169,16 @@ export default function GuidePage() {
         </div>
         <p>{t('guide.sixty.walking')}</p>
         <p>{t('guide.sixty.referee')}</p>
+      </GuideSection>
+
+      {/* ---------- phone setup ---------- */}
+      <GuideSection id="prep" heading={t('guide.prep.heading')}>
+        <ul className="flex flex-col gap-1.5">
+          <Bullet>{t('guide.prep.gps')}</Bullet>
+          <Bullet>{t('guide.prep.open_app')}</Bullet>
+          <Bullet>{t('guide.prep.pwa')}</Bullet>
+          <Bullet>{t('guide.prep.host')}</Bullet>
+        </ul>
       </GuideSection>
 
       {/* ---------- 2. where you play ---------- */}
@@ -397,6 +408,7 @@ export default function GuidePage() {
           <Bullet>{t('guide.mistakes.bounds')}</Bullet>
           <Bullet>{t('guide.mistakes.clock')}</Bullet>
           <Bullet>{t('guide.mistakes.radar')}</Bullet>
+          <Bullet>{t('guide.mistakes.overlap', { n: ENEMY_CANDIDATE_RAID_RADIUS_M })}</Bullet>
         </ul>
       </GuideSection>
 
