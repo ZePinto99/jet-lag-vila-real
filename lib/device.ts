@@ -28,6 +28,21 @@ export function getDeviceId(): string {
 }
 
 /**
+ * Returns the persisted device id if one already exists, without generating a
+ * new one. Useful on the home screen so brand-new visitors skip unnecessary
+ * active-game lookups.
+ */
+export function peekDeviceId(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const existing = window.localStorage.getItem(STORAGE_KEY)
+    return existing && existing.length > 0 ? existing : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Remember the single most-recently-entered game code so the landing page can
  * offer a "Rejoin last game" button (PLAYTEST_TRIAGE P3-3). No history, no auth.
  */

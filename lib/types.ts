@@ -116,6 +116,31 @@ export interface CreateGameResponse {
   me: Player
 }
 
+// GET /api/games/active?device_id=...
+// Returns ongoing (non-finished) matches this device is already enrolled in,
+// ordered by gameplay urgency then recency. Used by the home screen to offer
+// authoritative 1-tap rejoin instead of relying on a single localStorage code.
+export type ActiveGameStatus = Exclude<GameStatus, 'finished'>
+
+export interface ActiveGameSummary {
+  id: string
+  code: string
+  status: ActiveGameStatus
+  my_player_name: string
+  my_team_side: TeamSide
+  my_team_name: string
+  is_host: boolean
+  player_count: number
+  west_count: number
+  east_count: number
+  started_at: string | null
+  created_at: string
+}
+
+export interface ActiveGamesResponse {
+  games: ActiveGameSummary[]
+}
+
 // GET /api/games/by-code/[code]
 // Returns the full lobby snapshot. Used by /game/join lookup and /game/[code] hydration.
 export interface GameByCodeResponse {

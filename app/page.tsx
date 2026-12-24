@@ -1,11 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useT } from '@/lib/i18n/context'
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher'
 import { VilaRealBanner } from '@/components/art/VilaRealBanner'
-import { getLastGameCode } from '@/lib/device'
+import { ActiveGamesList } from '@/components/game/ActiveGamesList'
 
 const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface'
@@ -128,11 +127,6 @@ function CompassWalkIcon({ className }: { className?: string }) {
 
 export default function HomePage() {
   const t = useT()
-  // Read the last game code after mount to avoid an SSR/CSR hydration mismatch.
-  const [lastCode, setLastCode] = useState<string | null>(null)
-  useEffect(() => {
-    setLastCode(getLastGameCode())
-  }, [])
 
   return (
     <main className="relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col overflow-x-clip bg-surface pb-[max(env(safe-area-inset-bottom),1.5rem)]">
@@ -200,34 +194,7 @@ export default function HomePage() {
         aria-label="Main menu"
         className="relative z-10 flex flex-1 flex-col gap-3.5 px-5 pt-5"
       >
-        {lastCode && (
-          <Link
-            href={`/game/${lastCode}`}
-            className={`group flex min-h-[72px] items-center gap-3.5 rounded-2xl border border-emerald-500/60 bg-gradient-to-r from-emerald-950/90 via-emerald-900/45 to-neutral-900/90 px-4 py-3.5 shadow-lg shadow-emerald-950/40 transition active:scale-[0.98] hover:border-emerald-400 ${focusRing}`}
-          >
-            <span
-              aria-hidden="true"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-400/30"
-            >
-              <span className="relative flex h-3 w-3">
-                <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 motion-safe:animate-ping" />
-                <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-400" />
-              </span>
-            </span>
-            <span className="min-w-0 flex-1 text-left">
-              <span className="block text-base font-bold leading-snug text-emerald-50">
-                {t('landing.rejoin_game')}
-              </span>
-              <span className="mt-0.5 block truncate text-xs text-emerald-200/90">
-                {t('landing.rejoin_game_desc', { code: lastCode })}
-              </span>
-            </span>
-            <span className="shrink-0 rounded-lg border border-emerald-400/40 bg-emerald-950/90 px-2.5 py-1 font-mono text-xs font-bold tracking-widest text-emerald-200">
-              {lastCode}
-            </span>
-            <ChevronIcon className="h-5 w-5 shrink-0 text-emerald-300 transition-transform group-hover:translate-x-0.5" />
-          </Link>
-        )}
+        <ActiveGamesList />
 
         {/* Primary daylight CTA: Join game */}
         <Link

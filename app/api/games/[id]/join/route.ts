@@ -61,9 +61,6 @@ export async function POST(
     return NextResponse.json({ error: 'not_found' }, { status: 404 })
   }
   const game = gameRow as Game
-  if (game.status !== 'lobby') {
-    return NextResponse.json({ error: 'game_not_in_lobby' }, { status: 409 })
-  }
 
   // Load teams.
   const { data: teamsData, error: teamsError } = await supabase
@@ -98,7 +95,10 @@ export async function POST(
   }
   const existingPlayers = (playersData ?? []) as Player[]
 
-  // Idempotency: if this device already joined, return the existing snapshot.
+  // Idempotency: if this device already joined this match, return the existing
+  // snapshot regardless of phase so a returning player who types the code into
+  // /game/join after the game has started rejoins seamlessly instead of hitting
+  // game_not_in_lobby.
   const existingMe = existingPlayers.find((p) => p.device_id === device_id)
   if (existingMe) {
     const response: JoinGameResponse = {
@@ -108,6 +108,11 @@ export async function POST(
       me: existingMe,
     }
     return NextResponse.json(response)
+  }
+
+  // New enrollments are only permitted while the game is still in the lobby.
+  if (game.status !== 'lobby') {
+    return NextResponse.json({ error: 'game_not_in_lobby' }, { status: 409 })
   }
 
   // Determine target team: preferred_side wins; else auto-assign to smaller
