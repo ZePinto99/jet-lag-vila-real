@@ -528,7 +528,7 @@ function GameMap({
         zoomControl={false}
         scrollWheelZoom
         className="min-h-0 w-full flex-1"
-        style={{ background: '#f1f5f9' }}
+        style={{ background: '#e8e2d6' }}
       >
         <InitialViewport myPosition={myDisplayPosition} />
         <LibertyBasemap tactical />

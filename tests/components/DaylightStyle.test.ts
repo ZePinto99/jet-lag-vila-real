@@ -12,7 +12,7 @@ it('strips OSM labels and driving detail while keeping pedestrian paths and mute
   expect(JSON.stringify(original)).toBe(before)
   expect(style.sources).toEqual(original.sources)
   expect(style.layers.every((entry) => entry.type !== 'symbol')).toBe(true)
-  expect(layer('background')?.paint).toMatchObject({ 'background-color': '#f1f5f9' })
+  expect(layer('background')?.paint).toMatchObject({ 'background-color': '#e8e2d6' })
   expect(layer('building-3d')).toBeUndefined()
   expect(layer('natural_earth')).toBeUndefined()
   expect(layer('building')?.maxzoom).toBeUndefined()
@@ -20,7 +20,7 @@ it('strips OSM labels and driving detail while keeping pedestrian paths and mute
   for (const id of ['road_path_pedestrian', 'bridge_path_pedestrian', 'tunnel_path_pedestrian']) {
     const source = original.layers.find((entry) => entry.id === id)
     if (source?.type !== 'line') throw new Error(`Missing pedestrian line: ${id}`)
-    expect(layer(id)?.paint).toMatchObject({ 'line-color': '#475569' })
+    expect(layer(id)?.paint).toMatchObject({ 'line-color': '#5c5346' })
     expect(layer(id)).toMatchObject({ filter: source.filter })
   }
 
@@ -28,8 +28,8 @@ it('strips OSM labels and driving detail while keeping pedestrian paths and mute
     expect(layer(id)).toBeUndefined()
   }
 
-  expect(layer('water')?.paint).toMatchObject({ 'fill-color': '#a8cce8' })
-  expect(layer('park')?.paint).toMatchObject({ 'fill-color': '#dce5ef' })
+  expect(layer('water')?.paint).toMatchObject({ 'fill-color': '#9bb8c9' })
+  expect(layer('park')?.paint).toMatchObject({ 'fill-color': '#d9d2c4' })
   expect(layer('road_motorway')).toBeUndefined()
   expect(originalSymbols.length).toBeGreaterThan(10)
 })

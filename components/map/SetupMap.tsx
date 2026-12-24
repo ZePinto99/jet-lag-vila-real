@@ -63,7 +63,7 @@ function SetupMap({
         bounceAtZoomLimits={false}
         scrollWheelZoom
         className="h-full w-full"
-        style={{ background: '#f1f5f9' }}
+        style={{ background: '#e8e2d6' }}
       >
         <LibertyBasemap tactical />
         <MapNavigationBarrier />

@@ -1,27 +1,27 @@
 import type { FillLayerSpecification, LayerSpecification, LineLayerSpecification, StyleSpecification } from 'maplibre-gl'
 
-// Tactical basemap for live + setup: game labels live in Leaflet overlays only.
-// Strip OSM text/POI/transit and mute landuse so pins read as the map content.
-const TACTICAL_BACKGROUND = '#f1f5f9'
-const PEDESTRIAN_LINE = '#475569'
-const BUILDING_FILL = '#cbd5e1'
-const WATER_FILL = '#a8cce8'
+// Tactical parchment basemap for live + setup: game labels live in Leaflet overlays only.
+// Strip OSM text/POI/transit; warm paper tones for readability outdoors without clinical white.
+const TACTICAL_BACKGROUND = '#e8e2d6'
+const PEDESTRIAN_LINE = '#5c5346'
+const BUILDING_FILL = '#cfc6b8'
+const WATER_FILL = '#9bb8c9'
 
 const FILL_PALETTE: Record<string, string> = {
-  park: '#dce5ef',
-  landuse_residential: '#e2e8f0',
-  landcover_wood: '#c8d3df',
-  landcover_grass: '#d5dde8',
-  landcover_ice: '#e2e8f0',
-  landcover_wetland: '#c9d9e8',
-  landcover_sand: '#e2e8f0',
-  landuse_pitch: '#d8e2ec',
-  landuse_track: '#dde4ec',
-  landuse_cemetery: '#d8dfe8',
-  landuse_hospital: '#e0e7ef',
-  landuse_school: '#dde4ec',
+  park: '#d9d2c4',
+  landuse_residential: '#ddd6c8',
+  landcover_wood: '#cfc4b0',
+  landcover_grass: '#d5cdbd',
+  landcover_ice: '#ddd6c8',
+  landcover_wetland: '#c5d4c9',
+  landcover_sand: '#ddd0bd',
+  landuse_pitch: '#d4cdbf',
+  landuse_track: '#d8d0c2',
+  landuse_cemetery: '#d2cbbf',
+  landuse_hospital: '#ddd6ca',
+  landuse_school: '#d8d0c2',
   water: WATER_FILL,
-  aeroway_fill: '#e2e8f0',
+  aeroway_fill: '#ddd6c8',
 }
 
 function isPedestrianPathLayer(id: string): boolean {

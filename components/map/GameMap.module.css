@@ -5,8 +5,8 @@
 }
 
 .daylight :global(.leaflet-control-attribution) {
-  background: #fff;
-  color: #111827;
+  background: #f5f0e6;
+  color: #3d3629;
 }
 
 .daylight :global(.leaflet-tooltip.map-label),
