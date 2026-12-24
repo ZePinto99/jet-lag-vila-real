@@ -23,8 +23,8 @@ jest.mock('leaflet', () => ({
 }))
 
 jest.mock('@/components/map/LibertyBasemap', () => ({
-  LibertyBasemap: ({ daylight = false }: { daylight?: boolean }) => (
-    <div data-testid={daylight ? 'daylight' : 'liberty'} />
+  LibertyBasemap: ({ tactical = false, daylight = false }: { tactical?: boolean; daylight?: boolean }) => (
+    <div data-testid={tactical || daylight ? 'tactical' : 'liberty'} />
   ),
 }))
 
@@ -304,7 +304,7 @@ describe('GameMap navigation barrier', () => {
 
     const live = renderMap(null)
     expect(hasOpaqueBarrier()).toBe(true)
-    expect(screen.getByTestId('daylight')).toBeInTheDocument()
+    expect(screen.getByTestId('tactical')).toBeInTheDocument()
     live.unmount()
 
     polygonMock.mockClear()
@@ -319,7 +319,7 @@ describe('GameMap navigation barrier', () => {
       />,
     )
     expect(hasOpaqueBarrier()).toBe(true)
-    expect(screen.getByTestId('liberty')).toBeInTheDocument()
+    expect(screen.getByTestId('tactical')).toBeInTheDocument()
     setup.unmount()
 
     polygonMock.mockClear()

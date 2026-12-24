@@ -17,7 +17,16 @@ const ATTRIBUTION =
   '&copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' +
   'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 
-export function LibertyBasemap({ daylight = false }: { daylight?: boolean }) {
+/** `tactical` declutters Liberty for live/setup; game landmarks use Leaflet labels only. */
+export function LibertyBasemap({
+  tactical = false,
+  /** @deprecated use `tactical` */
+  daylight = false,
+}: {
+  tactical?: boolean
+  daylight?: boolean
+}) {
+  const useTactical = tactical || daylight
   const map = useMap()
 
   useEffect(() => {
@@ -51,7 +60,7 @@ export function LibertyBasemap({ daylight = false }: { daylight?: boolean }) {
       if (controller.signal.aborted) return
 
       layer = maplibreGL({
-        style: daylight ? daylightStyle(style) : style,
+        style: useTactical ? daylightStyle(style) : style,
         interactive: false,
         renderWorldCopies: false,
         attributionControl: { customAttribution: ATTRIBUTION },
@@ -69,7 +78,7 @@ export function LibertyBasemap({ daylight = false }: { daylight?: boolean }) {
       controller.abort()
       if (layer && map.hasLayer(layer)) map.removeLayer(layer)
     }
-  }, [map, daylight])
+  }, [map, useTactical])
 
   return null
 }

@@ -63,9 +63,9 @@ function SetupMap({
         bounceAtZoomLimits={false}
         scrollWheelZoom
         className="h-full w-full"
-        style={{ background: '#0a0a0a' }}
+        style={{ background: '#f1f5f9' }}
       >
-        <LibertyBasemap />
+        <LibertyBasemap tactical />
         <MapNavigationBarrier />
 
         {pool.map((seed, index) => {

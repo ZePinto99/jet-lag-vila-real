@@ -528,10 +528,10 @@ function GameMap({
         zoomControl={false}
         scrollWheelZoom
         className="min-h-0 w-full flex-1"
-        style={{ background: '#f8fafc' }}
+        style={{ background: '#f1f5f9' }}
       >
         <InitialViewport myPosition={myDisplayPosition} />
-        <LibertyBasemap daylight />
+        <LibertyBasemap tactical />
 
         {/* Composite the tints once. Even overlapping clues cannot darken
             a white label halo below 70%; multiply never lightens the text. */}
